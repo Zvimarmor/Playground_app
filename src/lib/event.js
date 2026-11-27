@@ -11,13 +11,20 @@ export const EVENT = {
   day: 'חמישי',
   date: '31.12.2026',
   // null shows "יפורסם בקרוב".
-  time: null,
+  time: '21:30 - 04:00',
   venue: 'המרפסת של מוסללה',
   vibe: ['בייס', 'אלקטרוני', 'טראנס', 'עולם'],
   // Flip to true after the party: / then shows the thank-you page instead of sales.
   isOver: false,
   whatsappUrl: 'https://chat.whatsapp.com/DH741rXpzd1Fccjbw7v6p5?s=cl&p=i&mlu=4',
-  // `names` holds more than one artist for a back-to-back set, e.g.
-  // { names: ['KIMIDA'], genres: ['Dub', 'DownTempo'] }. Empty shows "ליינאפ יפורסם בקרוב".
-  lineup: [],
+  // `names` holds more than one artist for a back-to-back set; `genres` is
+  // optional, e.g. { names: ['KIMIDA'], genres: ['Dub', 'DownTempo'] }.
+  // Empty shows "ליינאפ יפורסם בקרוב".
+  lineup: [
+    { names: ['VIVI'] },
+    { names: ['HUNA'] },
+    { names: ['FREYA'] },
+    { names: ['SHO.VAV'] },
+    { names: ['HECHA'] },
+  ],
 }
