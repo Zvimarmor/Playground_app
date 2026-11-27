@@ -69,7 +69,7 @@ function EventFacts() {
       </div>
 
       <div className="grid gap-2.5 sm:grid-cols-2">
-        <FactChip emoji="🍃" title={EVENT.venue} />
+        <FactChip emoji={EVENT.venueEmoji} title={EVENT.venue} note={EVENT.venueNote} />
         <FactChip
           emoji="🗓️"
           title={`${EVENT.day}, ${EVENT.date}`}

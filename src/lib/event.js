@@ -12,7 +12,10 @@ export const EVENT = {
   date: '31.12.2026',
   // null shows "יפורסם בקרוב".
   time: '21:30 - 04:00',
-  venue: 'המרפסת של מוסללה',
+  venue: 'הספרייה הלאומית הישנה',
+  // Small line under the venue; null for none.
+  venueNote: 'גבעת רם, ירושלים',
+  venueEmoji: '🏛️',
   vibe: ['בייס', 'אלקטרוני', 'טראנס', 'עולם'],
   // Flip to true after the party: / then shows the thank-you page instead of sales.
   isOver: false,
