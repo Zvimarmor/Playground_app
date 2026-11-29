@@ -10,7 +10,7 @@ import {
 import {
   STATUS_LABELS, TICKET_TYPE_LIST, TICKET_TYPES, formatDateTime, formatMoney, formatMoneyPrecise, isValidPhone, localPhone, whatsappUrl,
 } from '../lib/format'
-import { ADVERTISED_CAPACITY, resolveActiveTier, totalCapacity } from '../lib/tiers'
+import { ADVERTISED_CAPACITY, OPEN_ENDED_CAPACITY, resolveActiveTier } from '../lib/tiers'
 import { downloadCsv } from '../lib/csv'
 import { usePinGate } from '../hooks/usePinGate'
 import PinGate from '../components/PinGate'
@@ -80,7 +80,6 @@ function Dashboard({ pin, onLock, onPinError }) {
       sold,
       manual,
       total: sold + manual,
-      capacity: totalCapacity(data.tiers),
       paidRevenue: paid.reduce((sum, order) => sum + Number(order.total_amount), 0),
       paidPublicTickets,
       averagePrice: paidPublicTickets > 0 ? paidPublicRevenue / paidPublicTickets : 0,
@@ -103,7 +102,7 @@ function Dashboard({ pin, onLock, onPinError }) {
     )
   }
 
-  const { tier: activeTier } = resolveActiveTier(data.tiers, metrics.sold)
+  const { tier: activeTier, remainingInTier } = resolveActiveTier(data.tiers, metrics.sold)
 
   const updateStatus = async (orderId, status) => {
     setBusyOrderId(orderId)
@@ -194,7 +193,13 @@ function Dashboard({ pin, onLock, onPinError }) {
             icon={Ticket}
             label="כרטיסים שנמכרו"
             value={<span dir="ltr">{metrics.sold} / {ADVERTISED_CAPACITY}</span>}
-            hint={`הזמנות ציבוריות פעילות · עוד ${Math.max(metrics.capacity - metrics.sold, 0)} עד המכסה המלאה (${metrics.capacity})`}
+            hint={
+              !activeTier
+                ? 'הזמנות ציבוריות פעילות · כל הכרטיסים נמכרו'
+                : activeTier.capacity >= OPEN_ENDED_CAPACITY
+                  ? `הזמנות ציבוריות פעילות · ${activeTier.name}: ללא הגבלה`
+                  : `הזמנות ציבוריות פעילות · עוד ${remainingInTier} ב${activeTier.name}`
+            }
           />
           <Metric
             tone="white"
@@ -394,7 +399,7 @@ function ManualEntry({ pin, onCreated, onPinError }) {
 
   return (
     <section className="space-y-3">
-      <SectionTitle>כרטיסי צוות / הלפר (לא נספרים ב-160)</SectionTitle>
+      <SectionTitle>כרטיסי צוות / הלפר (לא נספרים ב-{ADVERTISED_CAPACITY})</SectionTitle>
       <Card>
         <form onSubmit={submit} className="space-y-4">
           <ContactPicker

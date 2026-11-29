@@ -504,32 +504,25 @@ select 'PLAYGROUND', now() - interval '1 day', timestamptz '2026-10-23 11:00+03'
 where not exists (select 1 from public.events_config);
 
 --  tier            capacity  single  quad (4 people)
---  מוקדמות             40      80      280   (70 ₪ לאדם)
---  כרטיס רגיל          80      90      320   (80 ₪ לאדם)
---  רגע אחרון           60     110      ----  (אין כרטיס קבוצתי)
---  The rounds add up to a hard cap of 180; 160 is the quota the admin view
---  shows, with the last 20 as overflow.
-insert into public.tiers (name, capacity, price_single, price_quad, sort_order)
-select * from (values
-  ('מוקדמות',    40,  80::numeric, 280::numeric, 1),
-  ('כרטיס רגיל', 80,  90::numeric, 320::numeric, 2),
-  ('רגע אחרון',  60, 110::numeric, null::numeric, 3)
-) as t(name, capacity, price_single, price_quad, sort_order)
-where not exists (select 1 from public.tiers);
-
--- Re-running on an install that still carries the old seed prices brings
--- the three tiers up to date in place.
-update public.tiers t set
-  name         = v.name,
-  capacity     = v.capacity,
-  price_single = v.price_single,
-  price_quad   = v.price_quad
-from (values
-  (1, 'מוקדמות',    40,  80::numeric, 280::numeric),
-  (2, 'כרטיס רגיל', 80,  90::numeric, 320::numeric),
-  (3, 'רגע אחרון',  60, 110::numeric, null::numeric)
-) as v(sort_order, name, capacity, price_single, price_quad)
-where t.sort_order = v.sort_order;
+--  מוקדמות             60      90      340   (85 ₪ לאדם)
+--  כרטיס רגיל          90     100      380   (95 ₪ לאדם)
+--  מאוחרות             70     110      ----  (אין כרטיס קבוצתי)
+--  רגע אחרון       100000     130      ----  (ללא הגבלה, גם ביום האירוע)
+--  The first three rounds are the 220 tickets the admin view counts against
+--  (ADVERTISED_CAPACITY); the last one is open-ended (OPEN_ENDED_CAPACITY).
+--  Re-running brings existing tiers up to date in place; orders keep the
+--  price they were placed at.
+insert into public.tiers (sort_order, name, capacity, price_single, price_quad)
+values
+  (1, 'מוקדמות',       60,  90::numeric, 340::numeric),
+  (2, 'כרטיס רגיל',    90, 100::numeric, 380::numeric),
+  (3, 'מאוחרות',       70, 110::numeric, null::numeric),
+  (4, 'רגע אחרון', 100000, 130::numeric, null::numeric)
+on conflict (sort_order) do update set
+  name         = excluded.name,
+  capacity     = excluded.capacity,
+  price_single = excluded.price_single,
+  price_quad   = excluded.price_quad;
 
 -- ---------- live updates -----------------------------------------------
 -- anon can no longer read orders/tickets, so postgres_changes would deliver

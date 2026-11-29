@@ -21,10 +21,17 @@ export function resolveActiveTier(tiers, soldCount) {
 }
 
 /**
- * The quota shown to staff. Sales actually run to totalCapacity (180): the
- * last round carries 20 overflow seats beyond this number.
+ * A tier this big has no real limit - the last round, which keeps selling
+ * (online and on the night) for as long as people come. The database needs a
+ * number, so it holds this one.
  */
-export const ADVERTISED_CAPACITY = 160
+export const OPEN_ENDED_CAPACITY = 100000
+
+/**
+ * The capped rounds before the open-ended one (60 + 90 + 70). Staff see sales
+ * against this number; past it, tickets keep selling at the last price.
+ */
+export const ADVERTISED_CAPACITY = 220
 
 export const totalCapacity = (tiers) =>
   tiers.reduce((sum, tier) => sum + (tier.capacity || 0), 0)
