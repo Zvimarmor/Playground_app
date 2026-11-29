@@ -20,8 +20,10 @@ const photoUploaders = new Map()
 
 /**
  * A client whose requests carry the admin PIN in `x-admin-pin`. Storage has
- * no RPC to wrap, so the 'event-photos' upload policy reads the PIN from this
- * header instead (see migration_photos.sql). One client per PIN.
+ * no RPC to wrap, so the storage policies read the PIN from this header
+ * instead: uploads to 'event-photos' (migration_photos.sql) and everything in
+ * the private 'expense-receipts' bucket (migration_expenses.sql). One client
+ * per PIN.
  */
 export function photoUploader(pin) {
   if (!photoUploaders.has(pin)) {

@@ -203,3 +203,98 @@ export function photoUrl(path, downloadName) {
   return supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path, downloadName ? { download: downloadName } : undefined)
     .data.publicUrl
 }
+
+/* -------------------------------- expenses -------------------------------- */
+
+export const EXPENSE_BUCKET = 'expense-receipts'
+
+/**
+ * @typedef {Object} Expense
+ * @property {string} id
+ * @property {string} purchased_on  YYYY-MM-DD
+ * @property {string} vendor
+ * @property {number|string} amount ILS
+ * @property {string|null} description
+ * @property {string|null} paid_by
+ * @property {string|null} file_path  null = no receipt file yet
+ * @property {string|null} file_name  the original file name
+ * @property {string|null} file_type
+ */
+
+/** @returns {Promise<Expense[]>} newest purchase first */
+export const fetchExpenses = async (pin) => unwrap(await supabase.rpc('admin_expenses', { p_pin: pin }))
+
+/** Creates (no `id`) or updates an expense's details. @returns {Promise<Expense>} */
+export const saveExpense = async (pin, { id = null, purchasedOn, vendor, amount, description, paidBy, confirmed }) =>
+  unwrap(
+    await supabase.rpc('admin_save_expense', {
+      p_pin: pin,
+      p_id: id,
+      p_purchased_on: purchasedOn,
+      p_vendor: vendor,
+      p_amount: amount,
+      p_description: description,
+      p_paid_by: paidBy,
+      p_confirmed: confirmed,
+    })
+  )
+
+export const deleteExpense = async (pin, id) => unwrap(await supabase.rpc('admin_delete_expense', { p_pin: pin, p_id: id }))
+
+const EXTENSIONS = {
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif',
+  'application/pdf': 'pdf',
+}
+
+/** The file's MIME type, from its name when the browser leaves it blank (some HEIC photos). */
+export function receiptFileType(file) {
+  if (EXTENSIONS[file.type]) return file.type
+  const ext = file.name.split('.').pop()?.toLowerCase()
+  return Object.keys(EXTENSIONS).find((type) => EXTENSIONS[type] === ext || (ext === 'jpeg' && type === 'image/jpeg')) ?? null
+}
+
+export const receiptExtension = (type) => EXTENSIONS[type] ?? 'bin'
+
+/**
+ * Uploads `file` as the receipt of expense `id` and points the expense at it;
+ * a file it replaces is deleted. The path is random, inside the expense's own
+ * folder, so the original file name never has to be a valid storage key.
+ *
+ * @returns {Promise<Expense>}
+ */
+export async function attachExpenseFile(pin, id, file) {
+  const type = receiptFileType(file)
+  const path = `${id}/${crypto.randomUUID()}.${receiptExtension(type)}`
+  const storage = photoUploader(pin).storage.from(EXPENSE_BUCKET)
+  unwrap(await storage.upload(path, file, { contentType: type, upsert: false }))
+  const { expense, previous_path: previous } = unwrap(
+    await supabase.rpc('admin_set_expense_file', {
+      p_pin: pin, p_id: id, p_path: path, p_name: file.name, p_type: type, p_size: file.size,
+    })
+  )
+  // Best effort: a leftover old file is harmless, the expense already points at the new one.
+  if (previous) await storage.remove([previous]).catch(() => {})
+  return expense
+}
+
+/** Removes an expense's file from storage (after its row is gone). Best effort. */
+export async function removeExpenseFile(pin, path) {
+  if (path) await photoUploader(pin).storage.from(EXPENSE_BUCKET).remove([path]).catch(() => {})
+}
+
+/**
+ * A 10-minute link to a receipt file in the private bucket; creating it needs
+ * the admin PIN. With `downloadName` the browser saves the file under that name.
+ */
+export async function expenseFileUrl(pin, path, downloadName) {
+  const { signedUrl } = unwrap(
+    await photoUploader(pin)
+      .storage.from(EXPENSE_BUCKET)
+      .createSignedUrl(path, 600, downloadName ? { download: downloadName } : undefined)
+  )
+  return signedUrl
+}
+
+/** The receipt file itself, for the export ZIP. @returns {Promise<Blob>} */
+export const downloadExpenseFile = async (pin, path) =>
+  unwrap(await photoUploader(pin).storage.from(EXPENSE_BUCKET).download(path))

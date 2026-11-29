@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   BadgeCheck, Banknote, Calculator, Download, FileText, HardHat, Hourglass, Images, LogOut, Mail, MessageCircle, RefreshCw,
-  Send, Ticket, UserPlus, Users, XCircle,
+  Receipt, Send, Ticket, UserPlus, Users, XCircle,
 } from 'lucide-react'
 import {
   createOrder, fetchConfig, fetchOrdersWithTickets, fetchTiers, issueReceipt, setOrderStatus, subscribeToChanges,
@@ -202,6 +202,15 @@ function Dashboard({ pin, onLock, onPinError }) {
             >
               <Images className="h-4 w-4" />
               אלבום
+            </Link>
+            <Link
+              to="/admin/expenses"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-brand-black bg-brand-yellow
+                px-4 py-3 text-sm font-extrabold shadow-brutal-sm transition-all active:translate-x-[2px]
+                active:translate-y-[2px] active:shadow-brutal-xs"
+            >
+              <Receipt className="h-4 w-4" />
+              הוצאות וקבלות
             </Link>
             <Button variant="ghost" onClick={onLock} aria-label="יציאה" className="px-3">
               <LogOut className="h-4 w-4" />
