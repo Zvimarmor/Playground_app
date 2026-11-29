@@ -141,6 +141,7 @@ function Lineup() {
             <div className="whitespace-nowrap text-sm font-black">
               {act.names.join(' B2B ')}
             </div>
+            {act.time && <div className="text-[0.65rem] font-extrabold opacity-85">{act.time}</div>}
             {act.genres?.length > 0 && (
               <div className="text-[0.65rem] font-bold opacity-85">{act.genres.join(' • ')}</div>
             )}
