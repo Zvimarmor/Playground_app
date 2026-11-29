@@ -54,7 +54,15 @@ function Expenses({ pin, onPinError }) {
   const formRef = useRef(null)
 
   const fail = useCallback((err) => {
-    if (!onPinError(err)) setError(err)
+    if (onPinError(err)) return
+    // PGRST202: the API knows no such function - migration_expenses.sql has not run (or the cache is stale).
+    setError(
+      err?.code === 'PGRST202'
+        ? new Error(
+            'הוצאות וקבלות עוד לא הותקנו במסד הנתונים: יש להריץ ב-Supabase SQL Editor את supabase/migration_expenses.sql'
+          )
+        : err
+    )
   }, [onPinError])
 
   const load = useCallback(async () => {
