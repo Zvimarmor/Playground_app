@@ -78,25 +78,74 @@ export async function createOrder({
   return { order, tierName }
 }
 
+/** How long /admin waits for the receipt function before calling it a failure. */
+export const RECEIPT_TIMEOUT_MS = 60_000
+
 /**
  * Issues the SUMIT receipt for a paid order and sends it to the buyer - or,
  * if it was issued already, only (re)sends it. Runs in the issue-receipt Edge
  * Function, which holds the SUMIT keys; the database checks the PIN and makes
  * sure an order never gets two receipts.
  *
+ * Every way this can go wrong - function not deployed, network down, HTTP
+ * error, SUMIT error, no answer within RECEIPT_TIMEOUT_MS - rejects with an
+ * Error whose message is a Hebrew reason fit to show on the order. `status`
+ * is the HTTP status when there was one (409 = already being issued).
+ *
  * @returns {Promise<object>} the order's receipts row
  */
-export async function issueReceipt(pin, orderId, { redeliver = false } = {}) {
-  const { data, error } = await supabase.functions.invoke('issue-receipt', {
-    body: { pin, orderId, redeliver },
+export async function issueReceipt(pin, orderId, { redeliver = false, timeoutMs = RECEIPT_TIMEOUT_MS } = {}) {
+  let timer
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(
+      () => reject(Object.assign(new Error(`אין תשובה משרת הקבלות אחרי ${Math.round(timeoutMs / 1000)} שניות`), { status: 0 })),
+      timeoutMs
+    )
   })
-  if (error) {
-    // A non-2xx reply carries { error, code } - surface that, not "non-2xx status".
-    const body = await error.context?.json?.().catch(() => null)
-    throw Object.assign(new Error(body?.error || error.message), { code: body?.code })
+  try {
+    const call = (async () => {
+      let result
+      try {
+        result = await supabase.functions.invoke('issue-receipt', { body: { pin, orderId, redeliver } })
+      } catch (err) {
+        throw Object.assign(new Error(`שרת הקבלות לא זמין: ${err?.message ?? err}`), { status: 0 })
+      }
+      const { data, error } = result
+      if (error) {
+        const response = error.context instanceof Response ? error.context : null
+        const body = response ? await response.json().catch(() => null) : null
+        if (!response) {
+          // FunctionsFetchError / FunctionsRelayError: the request never reached the function.
+          throw Object.assign(new Error('שרת הקבלות לא זמין (ה-Edge Function לא נפרסה או לא עונה)'), { status: 0 })
+        }
+        const reason =
+          response.status === 404 && !body?.error
+            ? 'ה-Edge Function issue-receipt לא נפרסה'
+            : body?.error || body?.message || `שגיאת שרת ${response.status}`
+        throw Object.assign(new Error(reason), { code: body?.code, status: response.status })
+      }
+      if (!data?.receipt) throw Object.assign(new Error('תשובה לא צפויה משרת הקבלות'), { status: 200 })
+      return data.receipt
+    })()
+    return await Promise.race([call, timeout])
+  } finally {
+    clearTimeout(timer)
   }
-  return data.receipt
 }
+
+/**
+ * Notes on the order why its automatic receipt failed, when the Edge Function
+ * could not do so itself. Never overwrites an issued, manual or in-progress
+ * receipt.
+ */
+export const recordReceiptFailure = async (pin, orderId, reason) =>
+  unwrap(await supabase.rpc('admin_record_receipt_failure', { p_pin: pin, p_order_id: orderId, p_error: reason }))
+
+/** "סמן שהופקה ידנית" (manual = true) and its undo (false). */
+export const setReceiptManual = async (pin, orderId, manual, note = null) =>
+  unwrap(
+    await supabase.rpc('admin_set_receipt_manual', { p_pin: pin, p_order_id: orderId, p_manual: manual, p_note: note })
+  )
 
 /**
  * The database sends a content-free "changed" ping on this broadcast topic

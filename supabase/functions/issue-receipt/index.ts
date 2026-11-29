@@ -63,7 +63,7 @@ type Order = {
 
 type Receipt = {
   order_id: string
-  status: 'issuing' | 'issued' | 'failed'
+  status: 'issuing' | 'issued' | 'failed' | 'manual'
   first_claimed_at: string
   sumit_document_id: number | null
   document_number: number | null

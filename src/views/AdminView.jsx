@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   BadgeCheck, Banknote, Calculator, Download, FileText, HardHat, Hourglass, Images, LogOut, Mail, MessageCircle, RefreshCw,
-  Receipt, Send, Ticket, UserPlus, Users, XCircle,
+  CheckCircle2, Receipt, Send, Ticket, TriangleAlert, Undo2, UserPlus, Users, XCircle,
 } from 'lucide-react'
 import {
-  createOrder, fetchConfig, fetchOrdersWithTickets, fetchTiers, issueReceipt, setOrderStatus, subscribeToChanges,
+  createOrder, fetchConfig, fetchOrdersWithTickets, fetchTiers, issueReceipt, recordReceiptFailure, setOrderStatus,
+  setReceiptManual, subscribeToChanges,
 } from '../lib/api'
 import {
   STATUS_LABELS, TICKET_TYPE_LIST, TICKET_TYPES, formatDateTime, formatMoney, formatMoneyPrecise, isValidPhone, localPhone, whatsappUrl,
@@ -43,6 +44,8 @@ function Dashboard({ pin, onLock, onPinError }) {
   const [busyOrderId, setBusyOrderId] = useState(null)
   const [cancelTarget, setCancelTarget] = useState(null)
   const [receiptBusyId, setReceiptBusyId] = useState(null)
+  // Its own banner: load() clears `error` on every refresh, and this must stay until read.
+  const [receiptNotice, setReceiptNotice] = useState(null)
 
   const load = useCallback(async () => {
     try {
@@ -124,10 +127,41 @@ function Dashboard({ pin, onLock, onPinError }) {
     }
   }
 
+  // Never throws: the order is already paid, and nothing that goes wrong
+  // with its receipt may undo that or break the page. A failure is written
+  // onto the order (unless the Edge Function already did), so it shows the
+  // red "manual receipt" warning until the receipt is retried or marked done.
   const runReceipt = async (orderId, options) => {
     setReceiptBusyId(orderId)
+    setReceiptNotice(null)
     try {
       await issueReceipt(pin, orderId, options)
+    } catch (err) {
+      if (onPinError(err)) return
+      const reason = err?.message || String(err)
+      // 409: another attempt is issuing it right now - not a failure.
+      if (err?.status !== 409 && !options?.redeliver) {
+        await recordReceiptFailure(pin, orderId, reason).catch(() => {})
+      }
+      setReceiptNotice(
+        new Error(
+          options?.redeliver
+            ? `שליחת הקבלה נכשלה: ${reason}`
+            : err?.status === 409
+              ? reason
+              : `התשלום אושר ✓ אבל הקבלה לא הופקה אוטומטית - חובה לשלוח קבלה ידנית. הסיבה: ${reason}`
+        )
+      )
+    } finally {
+      setReceiptBusyId(null)
+      await load()
+    }
+  }
+
+  const markManual = async (orderId, manual) => {
+    setReceiptBusyId(orderId)
+    try {
+      await setReceiptManual(pin, orderId, manual)
     } catch (err) {
       if (!onPinError(err)) setError(err)
     } finally {
@@ -158,7 +192,7 @@ function Dashboard({ pin, onLock, onPinError }) {
           order.buyer_name,
           order.buyer_id_number ?? '',
           order.buyer_email ?? '',
-          order.receipt?.document_number ?? '',
+          order.receipt?.document_number ?? (order.receipt?.status === 'manual' ? 'הופקה ידנית' : ''),
         ])
       )
     downloadCsv(
@@ -219,6 +253,7 @@ function Dashboard({ pin, onLock, onPinError }) {
         </header>
 
         <ErrorBanner error={error} onDismiss={() => setError(null)} />
+        <ErrorBanner error={receiptNotice} onDismiss={() => setReceiptNotice(null)} />
 
         <section className="grid gap-3 sm:grid-cols-3">
           <Metric
@@ -287,6 +322,7 @@ function Dashboard({ pin, onLock, onPinError }) {
           eventName={data.config?.event_name}
           onCancel={setCancelTarget}
           onReceipt={runReceipt}
+          onMarkManual={markManual}
         />
       </div>
 
@@ -579,11 +615,47 @@ function GuestPills({ tickets, buyerPhone }) {
   )
 }
 
-function AllOrders({ orders, busyOrderId, receiptBusyId, eventName, onCancel, onReceipt }) {
+function AllOrders({ orders, busyOrderId, receiptBusyId, eventName, onCancel, onReceipt, onMarkManual }) {
+  const [onlyMissing, setOnlyMissing] = useState(false)
+  // While its receipt is being issued, an order is not "missing" one yet.
+  const problemOf = (order) => (receiptBusyId === order.id ? null : receiptProblem(order))
+  const missing = orders.filter((order) => problemOf(order))
+  const shown = onlyMissing ? missing : orders
+  const filterClass = (active) =>
+    `inline-flex items-center gap-1.5 rounded-2xl border-2 border-brand-black px-3 py-2 text-xs font-extrabold
+      shadow-brutal-xs transition-all active:translate-x-[2px] active:translate-y-[2px] ${active}`
   return (
     <section className="space-y-3">
-      <SectionTitle>כל ההזמנות ({orders.length})</SectionTitle>
-      <Card className="overflow-x-auto p-0">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SectionTitle>כל ההזמנות ({orders.length})</SectionTitle>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="סינון הזמנות">
+          <button
+            type="button"
+            aria-pressed={!onlyMissing}
+            onClick={() => setOnlyMissing(false)}
+            className={filterClass(onlyMissing ? 'bg-brand-white' : 'bg-brand-yellow')}
+          >
+            הכול
+          </button>
+          <button
+            type="button"
+            aria-pressed={onlyMissing}
+            onClick={() => setOnlyMissing(true)}
+            className={filterClass(
+              onlyMissing ? 'bg-[#E11D2E] text-brand-white' : missing.length ? 'bg-brand-white text-[#B00020]' : 'bg-brand-white'
+            )}
+          >
+            <TriangleAlert className="h-4 w-4" />
+            חסרה קבלה / שגיאה ({missing.length})
+          </button>
+        </div>
+      </div>
+      {onlyMissing && missing.length === 0 && (
+        <Card className="text-center text-sm font-extrabold text-brand-black/60">
+          אין הזמנות ששולמו בלי קבלה 🎉
+        </Card>
+      )}
+      <Card className={`overflow-x-auto p-0 ${onlyMissing && missing.length === 0 ? 'hidden' : ''}`}>
         <table className="w-full text-right text-sm">
           <thead className="border-b-[3px] border-brand-black bg-brand-yellow text-xs font-black">
             <tr>
@@ -598,7 +670,7 @@ function AllOrders({ orders, busyOrderId, receiptBusyId, eventName, onCancel, on
             </tr>
           </thead>
           <tbody>
-            {orders.map((order) => {
+            {shown.map((order) => {
               const tickets = order.tickets ?? []
               const chatUrl = whatsappUrl(order.buyer_phone)
               return (
@@ -623,6 +695,7 @@ function AllOrders({ orders, busyOrderId, receiptBusyId, eventName, onCancel, on
                         הלפר / ידני
                       </Badge>
                     )}
+                    <ManualReceiptAlert problem={problemOf(order)} />
                     <GuestPills tickets={tickets} buyerPhone={order.buyer_phone} />
                   </td>
                   <td className="p-3 font-bold text-brand-black/60" dir="ltr">
@@ -648,6 +721,7 @@ function AllOrders({ orders, busyOrderId, receiptBusyId, eventName, onCancel, on
                       eventName={eventName}
                       busy={receiptBusyId === order.id}
                       onRun={(options) => onReceipt(order.id, options)}
+                      onMarkManual={(manual) => onMarkManual(order.id, manual)}
                     />
                   </td>
                   <td className="p-3 font-bold text-brand-black/70" dir="ltr">
@@ -699,30 +773,57 @@ const DELIVERY_LABELS = { whatsapp: 'וואטסאפ', sms: 'SMS' }
  * whichever step failed. Retrying never issues a second receipt - the Edge
  * Function only re-sends one that exists.
  */
-function ReceiptCell({ order, eventName, busy, onRun }) {
-  if (order.payment_status !== 'paid' || order.is_manual || Number(order.total_amount) <= 0) {
+function ReceiptCell({ order, eventName, busy, onRun, onMarkManual }) {
+  if (!needsReceipt(order)) {
     return <span className="text-brand-black/40">—</span>
   }
   const receipt = order.receipt
   const small = 'whitespace-nowrap px-3 py-1.5 text-xs'
+  const problem = receiptProblem(order)
 
-  if (!receipt || receipt.status === 'failed') {
+  if (busy && (!receipt || problem)) {
+    return <Badge tone="yellow">בהפקה…</Badge>
+  }
+
+  if (problem) {
     return (
       <div className="space-y-1.5">
-        {receipt && (
-          <div className="max-w-[14rem] text-xs font-bold text-brand-coral" title={receipt.error ?? ''}>
-            ההפקה נכשלה{receipt.error ? `: ${receipt.error}` : ''}
-          </div>
-        )}
-        <Button variant="warning" busy={busy} onClick={() => onRun()} className={small}>
-          <FileText className="h-4 w-4" />
-          {receipt ? 'נסה שוב' : 'הפק קבלה'}
-        </Button>
+        <ManualReceiptAlert problem={problem} />
+        <div className="flex flex-wrap gap-1.5">
+          <Button variant="warning" busy={busy} onClick={() => onRun()} className={small}>
+            <FileText className="h-4 w-4" />
+            {receipt ? 'נסה שוב' : 'הפק קבלה'}
+          </Button>
+          <Button variant="ghost" busy={busy} onClick={() => onMarkManual(true)} className={small}>
+            <CheckCircle2 className="h-4 w-4" />
+            סמן שהופקה ידנית
+          </Button>
+        </div>
       </div>
     )
   }
   if (receipt.status === 'issuing') {
     return <Badge tone="yellow">בהפקה…</Badge>
+  }
+  if (receipt.status === 'manual') {
+    return (
+      <div className="space-y-1.5 text-xs font-bold">
+        <Badge tone="lime" className="px-2 py-0.5">
+          <CheckCircle2 className="h-3.5 w-3.5" />
+          הופקה ידנית
+        </Badge>
+        {receipt.manual_at && <div className="text-brand-black/50">{formatDateTime(receipt.manual_at)}</div>}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onMarkManual(false)}
+          className="inline-flex items-center gap-1 text-brand-black/60 underline underline-offset-2 disabled:opacity-50"
+        >
+          <Undo2 className="h-3.5 w-3.5" />
+          בטל סימון
+        </button>
+      </div>
+    )
   }
 
   const firstName = order.buyer_name.trim().split(/\s+/)[0]
@@ -798,5 +899,47 @@ function ReceiptCell({ order, eventName, busy, onRun }) {
         )}
       </div>
     </div>
+  )
+}
+
+/** A paid public order - the only kind that gets a receipt. */
+const needsReceipt = (order) =>
+  order.payment_status === 'paid' && !order.is_manual && Number(order.total_amount) > 0
+
+/** An attempt still "issuing" after this long died without telling anyone. */
+const STALE_ISSUING_MS = 5 * 60 * 1000
+
+/**
+ * Why a paid order still has no receipt, or null when it has one (issued
+ * automatically or marked as issued by hand) or one is being issued now.
+ */
+function receiptProblem(order) {
+  if (!needsReceipt(order)) return null
+  const receipt = order.receipt
+  if (!receipt) return 'עדיין לא הופקה קבלה להזמנה הזו'
+  if (receipt.status === 'failed') return receipt.error || 'שגיאה לא ידועה'
+  if (receipt.status === 'issuing' && Date.now() - new Date(receipt.claimed_at).getTime() > STALE_ISSUING_MS) {
+    return 'ההפקה נתקעה - לא התקבלה תשובה משרת הקבלות'
+  }
+  return null
+}
+
+/** The red "send a receipt by hand" warning, with the technical reason one tap away. */
+function ManualReceiptAlert({ problem }) {
+  if (!problem) return null
+  return (
+    <details className="mt-1.5 max-w-[16rem] text-start">
+      <summary
+        title={problem}
+        className="inline-flex cursor-pointer list-none items-start gap-1 rounded-lg border-2 border-brand-black bg-[#E11D2E]
+          px-2 py-1 text-xs font-black leading-snug text-brand-white shadow-brutal-xs [&::-webkit-details-marker]:hidden"
+      >
+        <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" />
+        חובה לשלוח קבלה ידנית (שגיאה בהפקת קבלה)
+      </summary>
+      <div className="mt-1 rounded-lg border border-brand-black/30 bg-brand-white px-2 py-1 text-[0.7rem] font-bold text-brand-black/70">
+        {problem}
+      </div>
+    </details>
   )
 }
