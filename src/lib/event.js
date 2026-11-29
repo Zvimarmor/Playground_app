@@ -28,7 +28,7 @@ export const EVENT = {
   lineup: [
     { names: ['VIVI'], genre: 'BASS', time: '21:30-23:00' },
     { names: ['HUNA'], genre: 'GLOBAL', time: '23:00-00:30' },
-    { names: ['BXDGRL'], genre: 'BREAKBEAT', time: '00:30-01:30' },
+    { names: ['BXDGRL'], genre: 'ELECTRO', time: '00:30-01:30' },
     { names: ['FREYA'], genre: 'BASS', time: '01:30-03:00' },
     { names: ['SHO.VAV'], genre: 'DNB', time: '03:00-04:30' },
   ],
