@@ -6,7 +6,8 @@ import {
 } from 'lucide-react'
 import { fetchConfig, fetchSoldCount, fetchTiers, createOrder } from '../lib/api'
 import {
-  GROUP_SOLD_OUT_NOTE, TICKET_TYPE_LIST, TICKET_TYPES, formatDateTime, formatMoney, isValidPhone,
+  GROUP_SOLD_OUT_NOTE, TICKET_TYPE_LIST, TICKET_TYPES, formatDateTime, formatMoney, isValidEmail, isValidIsraeliId,
+  isValidPhone,
 } from '../lib/format'
 import { isTypeAvailable, priceFor, resolveActiveTier } from '../lib/tiers'
 import { BackButton, Badge, Button, Card, ErrorBanner, Field, FullPageSpinner, Sky, inputClass } from '../components/ui'
@@ -175,6 +176,8 @@ function TicketSales() {
   const [ticketType, setTicketType] = useState('single')
   const [buyerName, setBuyerName] = useState('')
   const [buyerPhone, setBuyerPhone] = useState('')
+  const [buyerIdNumber, setBuyerIdNumber] = useState('')
+  const [buyerEmail, setBuyerEmail] = useState('')
   const [guests, setGuests] = useState(['', '', ''])
   const [guestPhones, setGuestPhones] = useState(['', '', ''])
   const [submitting, setSubmitting] = useState(false)
@@ -202,6 +205,8 @@ function TicketSales() {
     setTicketType('single')
     setBuyerName('')
     setBuyerPhone('')
+    setBuyerIdNumber('')
+    setBuyerEmail('')
     setGuests(['', '', ''])
     setGuestPhones(['', '', ''])
     window.scrollTo(0, 0)
@@ -267,6 +272,11 @@ function TicketSales() {
 
     if (buyerName.trim().length < 2) return setFormError('נא למלא שם מלא')
     if (!isValidPhone(buyerPhone)) return setFormError('נא למלא מספר טלפון תקין')
+    if (!buyerIdNumber.trim()) return setFormError('נא למלא מספר תעודת זהות')
+    if (!isValidIsraeliId(buyerIdNumber)) {
+      return setFormError('מספר תעודת הזהות אינו תקין - בדקו את הספרות (9 ספרות, כולל ספרת ביקורת)')
+    }
+    if (buyerEmail.trim() && !isValidEmail(buyerEmail)) return setFormError('כתובת האימייל אינה תקינה')
     const names = guests.slice(0, extraGuests).map((name) => name.trim())
     if (names.some((name) => name.length < 2)) return setFormError('נא למלא את שמות כל המשתתפים')
     const phones = guestPhones.slice(0, extraGuests).map((phone) => phone.trim())
@@ -276,7 +286,9 @@ function TicketSales() {
 
     setSubmitting(true)
     try {
-      const result = await createOrder({ buyerName, buyerPhone, ticketType: selectedType, guestNames: names, guestPhones: phones })
+      const result = await createOrder({
+        buyerName, buyerPhone, buyerIdNumber, buyerEmail, ticketType: selectedType, guestNames: names, guestPhones: phones,
+      })
       setConfirmation(result)
     } catch (err) {
       setFormError(err.message)
@@ -346,6 +358,28 @@ function TicketSales() {
                 onChange={(event) => setBuyerPhone(event.target.value)}
                 placeholder="050-0000000"
                 autoComplete="tel"
+              />
+            </Field>
+            <Field label="תעודת זהות" hint="לצורך הפקת קבלה על התשלום">
+              <input
+                className={inputClass}
+                inputMode="numeric"
+                maxLength={11}
+                value={buyerIdNumber}
+                onChange={(event) => setBuyerIdNumber(event.target.value.replace(/[^\d\s-]/g, ''))}
+                placeholder="9 ספרות"
+                autoComplete="off"
+              />
+            </Field>
+            <Field label="אימייל (לא חובה)" hint="הקבלה תישלח גם למייל">
+              <input
+                className={inputClass}
+                type="email"
+                dir="ltr"
+                value={buyerEmail}
+                onChange={(event) => setBuyerEmail(event.target.value)}
+                placeholder="name@example.com"
+                autoComplete="email"
               />
             </Field>
           </Card>

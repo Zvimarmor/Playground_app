@@ -50,13 +50,34 @@ export const formatDateTime = (iso) =>
 /** Normalises a phone number for comparison/search (digits only). */
 export const digitsOnly = (value) => (value || '').replace(/\D/g, '')
 
-/** wa.me link for a stored phone; local Israeli numbers (leading 0) get the 972 prefix. */
-export const whatsappUrl = (value) => {
+/**
+ * wa.me link for a stored phone; local Israeli numbers (leading 0) get the 972
+ * prefix. With `text` the chat opens with that message typed in.
+ */
+export const whatsappUrl = (value, text) => {
   let digits = digitsOnly(value)
   if (digits.startsWith('00')) digits = digits.slice(2)
   else if (digits.startsWith('0')) digits = `972${digits.slice(1)}`
-  return digits ? `https://wa.me/${digits}` : null
+  if (!digits) return null
+  return text ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : `https://wa.me/${digits}`
 }
+
+/**
+ * Israeli ID number (תעודת זהות) check digit: pad to 9 digits, multiply
+ * alternately by 1 and 2, add up the digits of each product; the total must
+ * divide by 10. Same rule as valid_israeli_id() in the database.
+ */
+export const isValidIsraeliId = (value) => {
+  const digits = (value || '').replace(/[\s-]/g, '')
+  if (!/^\d{5,9}$/.test(digits) || /^0+$/.test(digits)) return false
+  const sum = [...digits.padStart(9, '0')].reduce((total, digit, i) => {
+    const step = Number(digit) * ((i % 2) + 1)
+    return total + (step > 9 ? step - 9 : step)
+  }, 0)
+  return sum % 10 === 0
+}
+
+export const isValidEmail = (value) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test((value || '').trim())
 
 /**
  * A stored phone as a local Israeli number: +972 / 972 / 00972 becomes a

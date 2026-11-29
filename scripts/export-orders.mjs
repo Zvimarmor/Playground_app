@@ -6,7 +6,7 @@
  * Reads through admin_orders(), so it needs VITE_SUPABASE_URL,
  * VITE_SUPABASE_ANON_KEY and SEED_ADMIN_PIN (the admin PIN) in .env. One row
  * per ticket, cancelled orders included; an order with no tickets still gets
- * a row. The file holds names and phone numbers - backups/ and *.csv are in
+ * a row. The file holds names, phone and ID numbers - backups/ and *.csv are in
  * .gitignore, keep it that way.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -26,18 +26,20 @@ if (error) {
   process.exit(1)
 }
 
-const ORDER_COLUMNS = ['id', 'created_at', 'buyer_name', 'buyer_phone', 'ticket_type', 'tickets_count',
-  'total_amount', 'payment_status', 'tier_name', 'source', 'is_manual']
+const ORDER_COLUMNS = ['id', 'created_at', 'buyer_name', 'buyer_phone', 'buyer_id_number', 'buyer_email',
+  'ticket_type', 'tickets_count', 'total_amount', 'payment_status', 'tier_name', 'source', 'is_manual']
 const TICKET_COLUMNS = ['id', 'created_at', 'attendee_name', 'phone', 'is_checked_in', 'checked_in_at']
 
 const cell = (value) => {
   const text = value == null ? '' : String(value)
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
-const header = [...ORDER_COLUMNS.map((c) => `order_${c}`), ...TICKET_COLUMNS.map((c) => `ticket_${c}`)]
+const header = [...ORDER_COLUMNS.map((c) => `order_${c}`), 'receipt_number', 'receipt_url',
+  ...TICKET_COLUMNS.map((c) => `ticket_${c}`)]
 const rows = orders.flatMap((order) => {
   const tickets = order.tickets?.length ? order.tickets : [{}]
-  return tickets.map((ticket) => [...ORDER_COLUMNS.map((c) => order[c]), ...TICKET_COLUMNS.map((c) => ticket[c])])
+  return tickets.map((ticket) => [...ORDER_COLUMNS.map((c) => order[c]), order.receipt?.document_number,
+    order.receipt?.download_url, ...TICKET_COLUMNS.map((c) => ticket[c])])
 })
 
 mkdirSync(dirname(out), { recursive: true })

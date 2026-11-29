@@ -156,6 +156,47 @@ npm run preview
 מתוכן (בלי שמות או טלפונים) לערוץ ה-Broadcast הציבורי `event-updates`, ו-`/door` ו-`/admin` טוענים
 מחדש דרך הפונקציות המוגנות. אם Realtime כבוי, המסכים מתעדכנים בכל מקרה כל 20 שניות.
 
+## תעודת זהות וקבלות SUMIT
+
+**בקופה:** הרוכש ממלא תעודת זהות (חובה, נבדקת ספרת הביקורת גם בדפדפן וגם ב-`valid_israeli_id()` במסד)
+ואימייל (לא חובה). הם נשמרים ב-`orders.buyer_id_number` / `orders.buyer_email`. הזמנות ישנות נשארות בלעדיהם.
+ת"ז לא מוחזרת לדף האישור, ומופיעה רק ב-`/admin` ובייצוא ה-CSV.
+
+**קבלה אוטומטית:** "אשר תשלום" ב-`/admin` מסמן את ההזמנה כשולמה ואז קורא ל-Edge Function
+[`issue-receipt`](supabase/functions/issue-receipt/index.ts). הפונקציה:
+
+1. בודקת את קוד המנהל ותופסת את ההזמנה דרך `receipt_claim()` (נעילה על ההזמנה). כך להזמנה אחת לעולם
+   לא תהיה יותר מקבלה אחת, גם בלחיצה כפולה או בניסיון חוזר.
+2. מפיקה ב-SUMIT **קבלה** (סוג 2) עם שם, טלפון, אימייל ות"ז (בשדה `CompanyNumber`), ותשלום מסוג
+   "דיגיטלי - PayBox". ב-SUMIT ניסיון חוזר יוצר מסמך כפול, אז ניסיון חוזר אחרי ניסיון שאולי הגיע ל-SUMIT
+   מחפש קודם קבלה עם מזהה ההזמנה (`ExternalReference`), ויוצר חדשה רק אם לא נמצאה.
+3. שולחת את הקישור לקבלה לטלפון: וואטסאפ (Meta Cloud API) אם הוגדר, אחרת או אם נכשל - SMS דרך SUMIT.
+   אם הרוכש מסר אימייל, SUMIT שולח את הקבלה גם למייל.
+
+ב-`/admin` רואים בעמודה "קבלה": מספר + קישור ל-PDF, איך נשלחה (וואטסאפ / SMS / נכשלה), כפתור וואטסאפ
+עם הודעה מוכנה, "נסה שוב" אם ההפקה נכשלה ו"שלח שוב" אם השליחה נכשלה. להזמנה ששולמה לפני העדכון יש
+כפתור "הפק קבלה". מפתחות SUMIT וּוואטסאפ יושבים רק בסודות של Supabase.
+
+**עוסק פטור:** קבלה היא מסמך ללא מע"מ, וסוג העוסק מוגדר בהגדרות החברה ב-SUMIT, לא ב-API.
+**ביטול הזמנה** עם קבלה לא מבטל אותה ב-SUMIT - אם מחזירים כסף, מפיקים קבלה מבטלת ידנית ב-SUMIT.
+
+**הקמה (פעם אחת):**
+
+1. SQL Editor: [`supabase/migration_receipts.sql`](supabase/migration_receipts.sql) (פרויקט חדש: אחרי `schema.sql`).
+2. מפתח API ב-SUMIT (https://app.sumit.co.il/developers/keys/) עם הרשאה `full` (נדרשת ל-SMS).
+3. סודות ופריסה:
+
+```bash
+npx supabase login
+npx supabase secrets set --project-ref <project-ref> SUMIT_COMPANY_ID=<id> SUMIT_API_KEY=<key>
+npx supabase functions deploy issue-receipt --project-ref <project-ref> --no-verify-jwt --use-api
+```
+
+רשות: `SUMIT_SMS_SENDER` (מספר / שם שולח מאומת ב-SUMIT), `SUMIT_DRAFT=true` (טיוטות בלבד, לבדיקה),
+ולוואטסאפ: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE` (ברירת מחדל `receipt_link`),
+`WHATSAPP_TEMPLATE_LANG` (ברירת מחדל `he`). הודעה יזומה בוואטסאפ חייבת תבנית מאושרת ב-Meta, שגוף ההודעה
+שלה מקבל `{{1}}` = שם פרטי ו-`{{2}}` = קישור לקבלה. `--no-verify-jwt` כי ההרשאה היא קוד המנהל, שנבדק במסד.
+
 ## הערות
 
 - **אבטחה:** למפתח ה-anon אין גישה ישירה ל-`orders`, `tickets` ו-`events_config`: לא קריאה (שמות
@@ -169,6 +210,9 @@ npm run preview
   | `verify_pin(pin)` | כולם | מחזיר `admin` / `helper` / `null` |
   | `door_tickets(pin)`, `set_check_in(pin, ...)` | סדרן או מנהל | רשימת המשולמים וסימון כניסה |
   | `admin_orders(pin)`, `set_order_status(pin, ...)`, `admin_create_order(pin, ...)` | מנהל | ניהול ההזמנות |
+  | `receipt_claim(pin, ...)` | Edge Function בלבד (service role) | תפיסת הזמנה להפקת קבלה |
+
+  הטבלה `receipts` סגורה ל-anon לגמרי; רק ה-Edge Function כותבת אליה.
 
   `tiers` נשאר קריא לכולם כי הוא רק מחירון.
 - **קודים:** ה-PIN-ים יושבים רק בבסיס הנתונים. אחרי שקוד מתקבל, הדפדפן שומר אותו ב-`sessionStorage`

@@ -56,7 +56,9 @@ export const setCheckIn = async (pin, ticketId, checkedIn) =>
  * With `pin` it is the admin's staff/helper entry: free, already paid, flagged
  * `is_manual`, and outside the public capacity.
  */
-export async function createOrder({ buyerName, buyerPhone, ticketType, guestNames = [], guestPhones = [], pin }) {
+export async function createOrder({
+  buyerName, buyerPhone, buyerIdNumber, buyerEmail, ticketType, guestNames = [], guestPhones = [], pin,
+}) {
   const args = {
     p_buyer_name: buyerName,
     p_buyer_phone: buyerPhone,
@@ -66,8 +68,34 @@ export async function createOrder({ buyerName, buyerPhone, ticketType, guestName
   }
   const { order, tier_name: tierName } = pin
     ? unwrap(await supabase.rpc('admin_create_order', { p_pin: pin, ...args }))
-    : unwrap(await supabase.rpc('create_order', args))
+    : unwrap(
+        await supabase.rpc('create_order', {
+          ...args,
+          p_buyer_id_number: buyerIdNumber,
+          p_buyer_email: buyerEmail?.trim() || null,
+        })
+      )
   return { order, tierName }
+}
+
+/**
+ * Issues the SUMIT receipt for a paid order and sends it to the buyer - or,
+ * if it was issued already, only (re)sends it. Runs in the issue-receipt Edge
+ * Function, which holds the SUMIT keys; the database checks the PIN and makes
+ * sure an order never gets two receipts.
+ *
+ * @returns {Promise<object>} the order's receipts row
+ */
+export async function issueReceipt(pin, orderId, { redeliver = false } = {}) {
+  const { data, error } = await supabase.functions.invoke('issue-receipt', {
+    body: { pin, orderId, redeliver },
+  })
+  if (error) {
+    // A non-2xx reply carries { error, code } - surface that, not "non-2xx status".
+    const body = await error.context?.json?.().catch(() => null)
+    throw Object.assign(new Error(body?.error || error.message), { code: body?.code })
+  }
+  return data.receipt
 }
 
 /**

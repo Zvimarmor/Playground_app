@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  BadgeCheck, Banknote, Calculator, Download, HardHat, Hourglass, Images, LogOut, MessageCircle, RefreshCw, Ticket, UserPlus, Users,
-  XCircle,
+  BadgeCheck, Banknote, Calculator, Download, FileText, HardHat, Hourglass, Images, LogOut, Mail, MessageCircle, RefreshCw,
+  Send, Ticket, UserPlus, Users, XCircle,
 } from 'lucide-react'
 import {
-  createOrder, fetchConfig, fetchOrdersWithTickets, fetchTiers, setOrderStatus, subscribeToChanges,
+  createOrder, fetchConfig, fetchOrdersWithTickets, fetchTiers, issueReceipt, setOrderStatus, subscribeToChanges,
 } from '../lib/api'
 import {
   STATUS_LABELS, TICKET_TYPE_LIST, TICKET_TYPES, formatDateTime, formatMoney, formatMoneyPrecise, isValidPhone, localPhone, whatsappUrl,
@@ -42,6 +42,7 @@ function Dashboard({ pin, onLock, onPinError }) {
   const [error, setError] = useState(null)
   const [busyOrderId, setBusyOrderId] = useState(null)
   const [cancelTarget, setCancelTarget] = useState(null)
+  const [receiptBusyId, setReceiptBusyId] = useState(null)
 
   const load = useCallback(async () => {
     try {
@@ -111,8 +112,27 @@ function Dashboard({ pin, onLock, onPinError }) {
       await load()
     } catch (err) {
       if (!onPinError(err)) setError(err)
+      return
     } finally {
       setBusyOrderId(null)
+    }
+    // An approved public order gets its receipt straight away. The approval
+    // already stands; if this fails, the order shows a retry button.
+    const order = data.orders.find((candidate) => candidate.id === orderId)
+    if (status === 'paid' && order && !order.is_manual && Number(order.total_amount) > 0) {
+      await runReceipt(orderId)
+    }
+  }
+
+  const runReceipt = async (orderId, options) => {
+    setReceiptBusyId(orderId)
+    try {
+      await issueReceipt(pin, orderId, options)
+    } catch (err) {
+      if (!onPinError(err)) setError(err)
+    } finally {
+      setReceiptBusyId(null)
+      await load()
     }
   }
 
@@ -136,11 +156,15 @@ function Dashboard({ pin, onLock, onPinError }) {
           order.is_manual ? 'הלפר / ידני' : TICKET_TYPES[order.ticket_type]?.label ?? order.ticket_type,
           STATUS_LABELS[order.payment_status],
           order.buyer_name,
+          order.buyer_id_number ?? '',
+          order.buyer_email ?? '',
+          order.receipt?.document_number ?? '',
         ])
       )
     downloadCsv(
       `attendees-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['שם', 'טלפון', 'נכנס למסיבה', 'שעת כניסה', 'מחיר ששולם (₪)', 'סוג כרטיס', 'סטטוס תשלום', 'שם הרוכש'],
+      ['שם', 'טלפון', 'נכנס למסיבה', 'שעת כניסה', 'מחיר ששולם (₪)', 'סוג כרטיס', 'סטטוס תשלום', 'שם הרוכש',
+        'ת"ז רוכש', 'אימייל רוכש', 'מספר קבלה'],
       rows
     )
   }
@@ -247,7 +271,14 @@ function Dashboard({ pin, onLock, onPinError }) {
 
         <ManualEntry pin={pin} onCreated={load} onPinError={onPinError} />
 
-        <AllOrders orders={data.orders} busyOrderId={busyOrderId} onCancel={setCancelTarget} />
+        <AllOrders
+          orders={data.orders}
+          busyOrderId={busyOrderId}
+          receiptBusyId={receiptBusyId}
+          eventName={data.config?.event_name}
+          onCancel={setCancelTarget}
+          onReceipt={runReceipt}
+        />
       </div>
 
       <ConfirmDialog
@@ -272,6 +303,15 @@ function Dashboard({ pin, onLock, onPinError }) {
             )}
             <br />
             אי אפשר לשחזר הזמנה שבוטלה.
+            {cancelTarget.receipt?.status === 'issued' && (
+              <>
+                <br />
+                <strong className="text-brand-black">
+                  כבר הופקה קבלה {cancelTarget.receipt.document_number ?? ''} - אם מחזירים כסף, צריך להפיק לה קבלה
+                  מבטלת ב-SUMIT.
+                </strong>
+              </>
+            )}
           </>
         )}
       </ConfirmDialog>
@@ -319,6 +359,7 @@ function PendingApprovals({ orders, busyOrderId, onApprove, onCancel }) {
               <div className="text-sm font-bold text-brand-black/60" dir="ltr">
                 {order.buyer_phone}
               </div>
+              <BuyerDetails order={order} />
               <div className="mt-1 text-xs font-bold text-brand-black/60">
                 {TICKET_TYPES[order.ticket_type]?.label} · {order.tickets_count} כרטיסים ·{' '}
                 {formatDateTime(order.created_at)}
@@ -529,7 +570,7 @@ function GuestPills({ tickets, buyerPhone }) {
   )
 }
 
-function AllOrders({ orders, busyOrderId, onCancel }) {
+function AllOrders({ orders, busyOrderId, receiptBusyId, eventName, onCancel, onReceipt }) {
   return (
     <section className="space-y-3">
       <SectionTitle>כל ההזמנות ({orders.length})</SectionTitle>
@@ -542,6 +583,7 @@ function AllOrders({ orders, busyOrderId, onCancel }) {
               <th className="p-3">כרטיס</th>
               <th className="p-3">סכום</th>
               <th className="p-3">סטטוס</th>
+              <th className="p-3">קבלה</th>
               <th className="p-3">נכנסו</th>
               <th className="p-3" aria-label="פעולות" />
             </tr>
@@ -582,6 +624,7 @@ function AllOrders({ orders, busyOrderId, onCancel }) {
                     ) : (
                       order.buyer_phone
                     )}
+                    <BuyerDetails order={order} />
                   </td>
                   <td className="p-3 font-bold text-brand-black/70">
                     {TICKET_TYPES[order.ticket_type]?.short ?? order.ticket_type} ({order.tickets_count})
@@ -589,6 +632,14 @@ function AllOrders({ orders, busyOrderId, onCancel }) {
                   <td className="p-3 font-black">{formatMoney(order.total_amount)}</td>
                   <td className="p-3">
                     <StatusPill status={order.payment_status} />
+                  </td>
+                  <td className="p-3">
+                    <ReceiptCell
+                      order={order}
+                      eventName={eventName}
+                      busy={receiptBusyId === order.id}
+                      onRun={(options) => onReceipt(order.id, options)}
+                    />
                   </td>
                   <td className="p-3 font-bold text-brand-black/70" dir="ltr">
                     {tickets.filter((ticket) => ticket.is_checked_in).length} / {tickets.length}
@@ -613,5 +664,130 @@ function AllOrders({ orders, busyOrderId, onCancel }) {
         </table>
       </Card>
     </section>
+  )
+}
+
+/** ID number and email under the phone; older orders have neither. */
+function BuyerDetails({ order }) {
+  if (!order.buyer_id_number && !order.buyer_email) return null
+  return (
+    <div className="mt-0.5 space-y-0.5 text-xs font-bold text-brand-black/60">
+      {order.buyer_id_number && <div className="whitespace-nowrap">ת״ז {order.buyer_id_number}</div>}
+      {order.buyer_email && (
+        <div className="truncate" dir="ltr">
+          {order.buyer_email}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const DELIVERY_LABELS = { whatsapp: 'וואטסאפ', sms: 'SMS' }
+
+/**
+ * The SUMIT receipt of a paid public order: its number and PDF link, how it
+ * reached the buyer, a WhatsApp chat with the link typed in, and a retry for
+ * whichever step failed. Retrying never issues a second receipt - the Edge
+ * Function only re-sends one that exists.
+ */
+function ReceiptCell({ order, eventName, busy, onRun }) {
+  if (order.payment_status !== 'paid' || order.is_manual || Number(order.total_amount) <= 0) {
+    return <span className="text-brand-black/40">—</span>
+  }
+  const receipt = order.receipt
+  const small = 'whitespace-nowrap px-3 py-1.5 text-xs'
+
+  if (!receipt || receipt.status === 'failed') {
+    return (
+      <div className="space-y-1.5">
+        {receipt && (
+          <div className="max-w-[14rem] text-xs font-bold text-brand-coral" title={receipt.error ?? ''}>
+            ההפקה נכשלה{receipt.error ? `: ${receipt.error}` : ''}
+          </div>
+        )}
+        <Button variant="warning" busy={busy} onClick={() => onRun()} className={small}>
+          <FileText className="h-4 w-4" />
+          {receipt ? 'נסה שוב' : 'הפק קבלה'}
+        </Button>
+      </div>
+    )
+  }
+  if (receipt.status === 'issuing') {
+    return <Badge tone="yellow">בהפקה…</Badge>
+  }
+
+  const firstName = order.buyer_name.trim().split(/\s+/)[0]
+  const chatUrl = receipt.download_url
+    ? whatsappUrl(
+        order.buyer_phone,
+        `היי ${firstName}, תודה שקנית כרטיס ל-${eventName ?? 'PLAYGROUND'}! הקבלה שלך` +
+          `${receipt.document_number ? ` מס' ${receipt.document_number}` : ''}: ${receipt.download_url}`
+      )
+    : null
+
+  return (
+    <div className="space-y-1.5 text-xs font-bold">
+      {receipt.download_url ? (
+        <a
+          href={receipt.download_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 font-black underline decoration-2 underline-offset-4"
+        >
+          <FileText className="h-4 w-4" />
+          קבלה {receipt.document_number ?? ''}
+        </a>
+      ) : (
+        <span className="font-black">קבלה {receipt.document_number ?? ''}</span>
+      )}
+
+      <div className="flex flex-wrap items-center gap-1">
+        {receipt.delivery_status === 'sent' && (
+          <Badge tone="lime" className="px-2 py-0.5">
+            נשלחה ב{DELIVERY_LABELS[receipt.delivery_channel] ?? receipt.delivery_channel}
+          </Badge>
+        )}
+        {receipt.delivery_status === 'failed' && (
+          <Badge tone="coral" className="px-2 py-0.5">
+            <span title={receipt.delivery_error ?? ''}>השליחה נכשלה</span>
+          </Badge>
+        )}
+        {receipt.delivery_status === 'pending' && (
+          <Badge tone="yellow" className="px-2 py-0.5">
+            טרם נשלחה
+          </Badge>
+        )}
+        {receipt.email_status === 'queued' && (
+          <Badge tone="white" className="px-2 py-0.5">
+            <Mail className="h-3.5 w-3.5" />
+            מייל
+          </Badge>
+        )}
+      </div>
+      {receipt.delivery_status === 'failed' && receipt.delivery_error && (
+        <div className="max-w-[14rem] text-brand-coral">{receipt.delivery_error}</div>
+      )}
+
+      <div className="flex flex-wrap gap-1.5">
+        {chatUrl && (
+          <a
+            href={chatUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-xl border-2 border-brand-black bg-brand-whatsapp px-2.5 py-1
+              shadow-brutal-xs"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            וואטסאפ
+          </a>
+        )}
+        {receipt.delivery_status !== 'sent' && (
+          <Button variant="warning" busy={busy} onClick={() => onRun({ redeliver: true })} className={small}>
+            <Send className="h-3.5 w-3.5" />
+            שלח שוב
+          </Button>
+        )}
+      </div>
+    </div>
   )
 }

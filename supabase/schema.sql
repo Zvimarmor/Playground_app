@@ -2,6 +2,8 @@
 --  PLAYGROUND - ticketing & door management - Supabase schema
 --  Run this whole file in the Supabase SQL editor.
 --  It is idempotent: safe to re-run on an existing project.
+--  Then run migration_receipts.sql (buyer ID number + SUMIT receipts), which
+--  replaces the order functions below with their current versions.
 -- =========================================================
 
 create extension if not exists "pgcrypto";
