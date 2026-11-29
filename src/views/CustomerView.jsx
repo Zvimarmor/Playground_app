@@ -64,8 +64,8 @@ function StaffFooter() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-brand-black/30
-          transition hover:text-brand-black/60 focus-visible:text-brand-black/60"
+        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-brand-cream/40
+          transition hover:text-brand-cream/80 focus-visible:text-brand-cream/80"
       >
         <Lock className="h-3 w-3" />
         צוות
@@ -323,7 +323,7 @@ function TicketSales() {
         </section>
 
         <section className="space-y-3">
-          <h2 className="text-lg font-black">בחירת כרטיס</h2>
+          <h2 className="text-lg font-black text-brand-cream">בחירת כרטיס</h2>
           {TICKET_TYPE_LIST.map((option) => (
             <TicketOption
               key={option.key}

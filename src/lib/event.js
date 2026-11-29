@@ -5,30 +5,31 @@
  */
 export const EVENT = {
   title: 'PLAYGROUND',
-  // Shown under the wordmark; null for none.
-  edition: 'סילבסטר',
-  emoji: '🎆',
+  // The latin line under the wordmark on the poster.
+  edition: 'New Years Edition',
   day: 'חמישי',
   date: '31.12.2026',
+  // As printed on the poster.
+  posterDate: '31.12.26',
   // null shows "יפורסם בקרוב".
   time: '21:30 - 04:30',
-  venue: 'הספרייה הלאומית הישנה בגבעת רם',
-  // Small line under the venue; null for none.
-  venueNote: 'ירושלים',
-  venueEmoji: '🏛️',
-  vibe: ['בייס', 'אלקטרוני', 'טראנס', 'עולם'],
+  // Exactly as on the poster: the Hebrew name, the campus in latin under it.
+  venue: 'הספרייה הלאומית הישנה',
+  venueArea: 'GIVAT RAM CAMPUS',
+  // One line, for the small chips: venue + area in Hebrew.
+  venueFull: 'הספרייה הלאומית הישנה, קמפוס גבעת רם',
+  city: 'ירושלים',
   // Flip to true after the party: / then shows the thank-you page instead of sales.
   isOver: false,
   whatsappUrl: 'https://chat.whatsapp.com/DH741rXpzd1Fccjbw7v6p5?s=cl&p=i&mlu=4',
-  // In set order. `names` holds more than one artist for a back-to-back set;
-  // `time` (the set) and `genres` are optional, e.g.
-  // { names: ['KIMIDA'], time: '21:30-23:00', genres: ['Dub', 'DownTempo'] }.
-  // Empty shows "ליינאפ יפורסם בקרוב".
+  // In set order, names and genres as on the poster. `names` holds more than
+  // one artist for a back-to-back set; `time` (the set) and `genre` are
+  // optional. Empty shows "ליינאפ יפורסם בקרוב".
   lineup: [
-    { names: ['VIVI'], time: '21:30-23:00' },
-    { names: ['HUNA'], time: '23:00-00:30' },
-    { names: ['BADGIRL'], time: '00:30-01:30' },
-    { names: ['RONI'], time: '01:30-03:00' },
-    { names: ['SHO.VAV'], time: '03:00-04:30' },
+    { names: ['VIVI'], genre: 'BASS', time: '21:30-23:00' },
+    { names: ['HUNA'], genre: 'GLOBAL', time: '23:00-00:30' },
+    { names: ['BXDGRL'], genre: 'BREAKBEAT', time: '00:30-01:30' },
+    { names: ['FREYA'], genre: 'BASS', time: '01:30-03:00' },
+    { names: ['SHO.VAV'], genre: 'DNB', time: '03:00-04:30' },
   ],
 }

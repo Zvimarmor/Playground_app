@@ -247,7 +247,7 @@ export default function FindPhotosView() {
               )}
             </Card>
 
-            <p className="flex items-start gap-2 px-1 text-xs font-bold leading-relaxed text-brand-black/70">
+            <p className="flex items-start gap-2 px-1 text-xs font-bold leading-relaxed text-brand-cream/85">
               <ShieldCheck className="h-4 w-4 shrink-0" />
               הסלפי לא נשמרים ולא נשלחים לשום מקום. הזיהוי קורה בתוך הטלפון שלכם, ולחיפוש נשלח רק קוד מספרי של
               תווי הפנים, שלא נשמר אצלנו.

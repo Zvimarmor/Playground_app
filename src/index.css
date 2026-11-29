@@ -1,7 +1,10 @@
 @import "tailwindcss";
 
 /* ---------------------------------------------------------------
-   PLAYGROUND design system - Neo-Brutalist / Pop-Art.
+   PLAYGROUND design system, taken from the New Year's poster: a deep
+   royal-blue night, a lime slime wordmark, cream line-up type, sky-blue
+   clouds and the characters' pop colours. Black outlines and hard
+   shadows keep the pop-art feel.
    Tailwind v4 is configured from CSS (the @tailwindcss/vite plugin
    reads this block), so these tokens are the tailwind config:
    every --color-x below becomes a bg, text and border utility.
@@ -9,11 +12,19 @@
 @theme {
   --font-sans: "Rubik", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Rubik", ui-sans-serif, system-ui, sans-serif;
+  /* Wide, heavy latin for the line-up and the date, as on the poster. */
+  --font-poster: "Archivo", "Rubik", ui-sans-serif, system-ui, sans-serif;
 
-  --color-brand-sky: #0082fb;
-  --color-brand-lime: #b4f000;
-  --color-brand-yellow: #ffe57f;
-  --color-brand-coral: #ff4d30;
+  /* The poster's night sky - the page background everywhere. */
+  --color-brand-sky: #0153a9;
+  --color-brand-cloud: #008bd8;
+  --color-brand-lime: #b5ef30;
+  --color-brand-cream: #fbe899;
+  --color-brand-yellow: #ffec89;
+  --color-brand-coral: #f8531b;
+  --color-brand-pink: #fa8ec0;
+  --color-brand-purple: #a188db;
+  --color-brand-green: #07af57;
   --color-brand-white: #ffffff;
   --color-brand-black: #000000;
   --color-brand-whatsapp: #25d366;
@@ -23,6 +34,54 @@
   --shadow-brutal-sm: 4px 4px 0px #000;
   --shadow-brutal: 6px 6px 0px #000;
   --shadow-brutal-lg: 10px 10px 0px #000;
+
+  --animate-twinkle: twinkle 3.2s ease-in-out infinite;
+  --animate-drift: drift 26s ease-in-out infinite alternate;
+  --animate-burst: burst 4.8s ease-out infinite;
+  --animate-sway: sway 5s ease-in-out infinite;
+  --animate-wobble: wobble 7s ease-in-out infinite;
+
+  @keyframes twinkle {
+    0%, 100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    50% { transform: scale(0.55) rotate(25deg); opacity: 0.55; }
+  }
+  @keyframes drift {
+    from { transform: translateX(-14px); }
+    to { transform: translateX(14px); }
+  }
+  @keyframes burst {
+    0% { transform: scale(0.35); opacity: 0; }
+    12% { opacity: 1; }
+    45% { transform: scale(1); opacity: 1; }
+    70%, 100% { transform: scale(1.08); opacity: 0; }
+  }
+  /* The merry-go-round rocking on its base. */
+  @keyframes sway {
+    0%, 100% { transform: rotate(-1.4deg) translateY(0); }
+    50% { transform: rotate(1.4deg) translateY(-4px); }
+  }
+  @keyframes wobble {
+    0%, 100% { transform: rotate(-0.8deg) scale(1); }
+    50% { transform: rotate(0.8deg) scale(1.015); }
+  }
+}
+
+/* Cream letters with a black outline and a hard drop, like the poster's
+   line-up and date. paint-order keeps the stroke outside the glyph. */
+.poster-type {
+  font-family: var(--font-poster);
+  font-stretch: 125%;
+  font-weight: 900;
+  color: var(--color-brand-cream);
+  -webkit-text-stroke: 0.09em #000;
+  paint-order: stroke fill;
+  text-shadow: 0.06em 0.06em 0 #000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+  }
 }
 
 html,

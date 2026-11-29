@@ -19,61 +19,105 @@ export function FullPageSpinner() {
 }
 
 /* -------------------------------------------------------------------
-   Decorative sky. Pure inline SVG - no image files, no network calls.
-   The clouds sit behind everything and never swallow a tap.
+   Decorative night sky from the poster: sparkles, fireworks and its
+   sky-blue clouds. Pure inline SVG - no image files, no network calls.
+   Everything sits behind the page and never swallows a tap; the motion
+   stops for people who ask for reduced motion (index.css).
    ------------------------------------------------------------------- */
 
-function Cloud({ className = '', opacity = 1 }) {
+const CREAM = '#FBE899'
+
+/** The poster's four-point star, a little taller than wide. */
+export function Sparkle({ className = '', style }) {
   return (
-    <svg
-      viewBox="0 0 200 110"
-      aria-hidden="true"
-      className={`absolute text-brand-white ${className}`}
-      style={{ opacity }}
-    >
+    <svg viewBox="0 0 80 100" aria-hidden="true" className={`absolute ${className}`} style={style}>
       <path
-        d="M44 96c-19 0-34-13-34-30 0-15 12-27 28-29C41 20 57 8 76 8c15 0 28 7 35 19 5-3 11-5 17-5 16 0 29 12 30 27 15 2 26 13 26 27 0 11-9 20-21 20H44Z"
-        fill="currentColor"
+        d="M40 2C43 36 50 46 77 50 50 54 43 64 40 98 37 64 30 54 3 50 30 46 37 36 40 2Z"
+        fill={CREAM}
         stroke="#000"
-        strokeWidth="5"
+        strokeWidth="4"
         strokeLinejoin="round"
       />
     </svg>
   )
 }
 
-function Sun({ className = '' }) {
+/** A burst of cream rays, outlined in black like the poster's fireworks. */
+function Firework({ className = '', style, rays = 16 }) {
+  const lines = Array.from({ length: rays }, (_, i) => {
+    const a = (i / rays) * Math.PI * 2
+    const inner = i % 2 ? 22 : 16
+    const outer = i % 2 ? 40 : 47
+    return [50 + Math.cos(a) * inner, 50 + Math.sin(a) * inner, 50 + Math.cos(a) * outer, 50 + Math.sin(a) * outer]
+  })
   return (
-    <svg viewBox="0 0 120 120" aria-hidden="true" className={`absolute ${className}`}>
-      {Array.from({ length: 12 }, (_, i) => (
-        <rect
-          key={i}
-          x="57"
-          y="2"
-          width="6"
-          height="18"
-          rx="3"
-          fill="#FFE57F"
-          stroke="#000"
-          strokeWidth="3"
-          transform={`rotate(${i * 30} 60 60)`}
-        />
+    <svg viewBox="0 0 100 100" aria-hidden="true" className={`absolute ${className}`} style={style}>
+      {lines.map(([x1, y1, x2, y2], i) => (
+        <line key={`o${i}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#000" strokeWidth="6" strokeLinecap="round" />
       ))}
-      <circle cx="60" cy="60" r="30" fill="#FFE57F" stroke="#000" strokeWidth="5" />
+      {lines.map(([x1, y1, x2, y2], i) => (
+        <line key={`f${i}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={CREAM} strokeWidth="3" strokeLinecap="round" />
+      ))}
     </svg>
   )
 }
 
-/** Full-bleed daytime backdrop used by every route. */
+/** The poster's sprays of little cream dots. Fixed positions, so no reshuffle per render. */
+const DOTS = Array.from({ length: 34 }, (_, i) => {
+  const a = i * 2.39996 // golden angle: an even, organic spread
+  const r = 8 + 40 * Math.sqrt((i + 1) / 34)
+  return [50 + Math.cos(a) * r, 50 + Math.sin(a) * r * 0.8, 2.2 + ((i * 7) % 3) * 0.6]
+})
+
+function DotSpray({ className = '', style }) {
+  return (
+    <svg viewBox="0 0 100 100" aria-hidden="true" className={`absolute ${className}`} style={style}>
+      {DOTS.map(([cx, cy, r], i) => (
+        <ellipse key={i} cx={cx} cy={cy} rx={r} ry={r * 0.8} fill={CREAM} stroke="#000" strokeWidth="1.2" />
+      ))}
+    </svg>
+  )
+}
+
+/** The poster's lumpy sky-blue cloud with a black outline. */
+function Cloud({ className = '', style }) {
+  return (
+    <svg viewBox="0 0 170 64" aria-hidden="true" className={`absolute ${className}`} style={style}>
+      <path
+        d="M22 54c-10 0-16-6-14-13 2-6 9-8 15-6 0-9 9-15 18-12 4-10 17-13 26-7 6-9 21-10 29-2 8-5 20-2 23 6 9-3 19 2 19 10 9 0 15 6 13 13-1 6-7 9-13 9-7 3-14 3-19 0-6 4-15 4-21 0-6 4-15 4-21 0-6 4-15 4-21 0-6 3-12 3-18 0-6 3-11 3-16 2Z"
+        fill="var(--color-brand-cloud)"
+        stroke="#000"
+        strokeWidth="3.5"
+        strokeLinejoin="round"
+      />
+      <path d="M40 32c6-4 13-4 18 0M98 26c5-3 11-3 15 1" fill="none" stroke="#7fd0ff" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+const delay = (s) => ({ animationDelay: `${s}s` })
+
+/** Full-bleed night-sky backdrop used by every route. */
 export function Sky({ children, className = '' }) {
   return (
     <div className={`relative min-h-screen overflow-hidden bg-brand-sky ${className}`}>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none">
-        <Sun className="-left-6 top-6 h-32 w-32 sm:left-6" />
-        <Cloud className="right-[-3rem] top-24 h-24 w-44" opacity={0.95} />
-        <Cloud className="left-[-2rem] top-[38%] h-20 w-36" opacity={0.75} />
-        <Cloud className="right-4 top-[62%] h-16 w-28" opacity={0.6} />
-        <Cloud className="left-8 bottom-10 h-20 w-36" opacity={0.5} />
+        <DotSpray className="-right-6 top-2 h-36 w-36 opacity-90" />
+        <Firework className="-left-16 -top-8 h-36 w-36 animate-burst" style={delay(0.4)} />
+        <Firework className="right-[-2.5rem] top-[30rem] h-36 w-36 animate-burst" style={delay(2.6)} rays={14} />
+        <Firework className="left-[-2rem] top-[58rem] h-32 w-32 animate-burst" style={delay(1.5)} />
+        <DotSpray className="left-[-1.5rem] top-[54rem] h-28 w-28 opacity-80" />
+        <DotSpray className="right-[-1rem] top-[78rem] h-32 w-32 opacity-80" />
+
+        <Sparkle className="right-10 top-28 h-9 w-7 animate-twinkle" />
+        <Sparkle className="left-6 top-[22rem] h-7 w-6 animate-twinkle" style={delay(1.1)} />
+        <Sparkle className="right-4 top-[46rem] h-10 w-8 animate-twinkle" style={delay(2)} />
+        <Sparkle className="left-10 top-[70rem] h-8 w-6 animate-twinkle" style={delay(0.6)} />
+        <Sparkle className="right-12 top-[95rem] h-7 w-6 animate-twinkle" style={delay(1.7)} />
+
+        <Cloud className="left-[-2.5rem] top-[16rem] h-12 w-36 animate-drift opacity-90" />
+        <Cloud className="right-[-2rem] top-[36rem] h-10 w-32 animate-drift" style={delay(-9)} />
+        <Cloud className="left-[-1rem] top-[86rem] h-12 w-36 animate-drift opacity-90" style={delay(-4)} />
       </div>
       <div className="relative">{children}</div>
     </div>
