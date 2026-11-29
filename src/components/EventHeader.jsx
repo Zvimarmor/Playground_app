@@ -60,17 +60,31 @@ export default function EventHeader({ compact = false }) {
   )
 }
 
-/** Names in the poster's wide cream type, genre beside each, set time on the far side. */
+// One colour per act, from the characters' clothes on the poster; the set
+// time's pill wears the same colour as the name.
+const ACT_COLORS = [
+  'var(--color-brand-pink)',
+  'var(--color-brand-lime)',
+  'var(--color-brand-coral)',
+  'var(--color-brand-purple)',
+  'var(--color-brand-sun)',
+]
+
+/** Names in the poster's wide outlined type, each in its own colour, genre beside, set time on the far side. */
 function Lineup() {
   if (EVENT.lineup.length === 0) {
     return <p className="poster-type mt-6 text-center text-2xl">ליינאפ {TBA}</p>
   }
   return (
-    <section aria-label="ליינאפ" className="relative mt-6 px-1">
+    <section aria-label="ליינאפ" className="relative mt-4 px-1">
       <ul dir="ltr" className="space-y-1.5">
-        {EVENT.lineup.map((act) => (
-          <li key={act.names.join('-')} className="flex items-baseline gap-2">
-            <span className="poster-type text-[clamp(1.2rem,7.4cqi,2.3rem)] leading-none tracking-tight">
+        {EVENT.lineup.map((act, i) => (
+          <li key={act.names.join('-')} className="grid grid-cols-[1fr_auto] items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <span
+              className="poster-type text-[clamp(1.2rem,7.4cqi,2.3rem)] leading-none tracking-tight"
+              style={{ color: ACT_COLORS[i % ACT_COLORS.length] }}
+            >
               {act.names.join(' B2B ')}
             </span>
             {act.genre && (
@@ -78,9 +92,13 @@ function Lineup() {
                 {act.genre}
               </span>
             )}
+            </div>
             {act.time && (
-              <span className="ms-auto shrink-0 rounded-full border-2 border-brand-black bg-brand-cloud px-1.5 py-0.5
-                text-[0.7rem] font-extrabold tabular-nums text-brand-white shadow-brutal-xs">
+              <span
+                className="shrink-0 rounded-full border-2 border-brand-black px-1.5 py-0.5
+                  text-[0.7rem] font-extrabold tabular-nums text-brand-black shadow-brutal-xs"
+                style={{ backgroundColor: ACT_COLORS[i % ACT_COLORS.length] }}
+              >
                 {act.time}
               </span>
             )}
@@ -94,14 +112,14 @@ function Lineup() {
 /** The merry-go-round and the playground around it, rocking gently. */
 function Hero() {
   return (
-    <div className="relative -mx-4 mt-4 sm:-mx-6">
+    <div className="relative -mx-4 mt-3 sm:-mx-6">
       <img
         src={heroUrl}
         width="1081"
-        height="806"
+        height="665"
         alt="דמויות מסתובבות על קרוסלה בגן שעשועים, מתוך הפוסטר"
         className="block h-auto w-full origin-[50%_70%] animate-sway select-none
-          [mask-image:linear-gradient(to_bottom,#000_82%,transparent)]"
+          [mask-image:linear-gradient(to_bottom,#000_88%,transparent)]"
         draggable="false"
         loading="eager"
       />
@@ -111,13 +129,13 @@ function Hero() {
 
 function DateAndPlace() {
   return (
-    <section className="relative -mt-14 text-center sm:-mt-20">
+    <section className="relative -mt-4 text-center sm:-mt-6">
       <Sparkle className="right-2 -top-6 h-10 w-8 animate-twinkle" />
-      <p dir="ltr" className="poster-type text-[clamp(2.6rem,16.5cqi,5rem)] leading-none tracking-tight">
+      <p dir="ltr" className="poster-type text-[clamp(2.4rem,15cqi,4.5rem)] leading-none tracking-tight">
         {EVENT.posterDate}
       </p>
       <p
-        className="mt-2 font-display text-[clamp(1.6rem,9cqi,2.6rem)] font-black leading-tight text-brand-lime"
+        className="mt-1.5 font-display text-[clamp(1.5rem,8.5cqi,2.4rem)] font-black leading-tight text-brand-lime"
         style={{ WebkitTextStroke: '0.045em #000', paintOrder: 'stroke fill', textShadow: '0.05em 0.05em 0 #000' }}
       >
         {EVENT.venue}
@@ -127,20 +145,20 @@ function DateAndPlace() {
         <span className="tabular-nums">{EVENT.time ? EVENT.time.replaceAll(' ', '') : TBA}</span>
       </div>
 
-      <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
+      <div className="mt-4 grid grid-cols-2 gap-2">
         <div
           className="flex items-center justify-center gap-2 rounded-2xl border-2 border-brand-black bg-brand-lime
-            px-4 py-3 text-lg font-black shadow-brutal-sm"
+            px-2 py-2.5 text-sm font-black shadow-brutal-sm sm:text-base"
         >
           <span aria-hidden="true">🍺</span>
           אלכוהול חופשי
         </div>
         <div
           className="flex items-center justify-center gap-2 rounded-2xl border-2 border-brand-black bg-brand-yellow
-            px-4 py-3 text-base font-black shadow-brutal-sm"
+            px-2 py-2.5 text-sm font-black shadow-brutal-sm sm:text-base"
         >
           <span aria-hidden="true">🗓️</span>
-          יום {EVENT.day} · {EVENT.city}
+          {EVENT.day} · {EVENT.city}
         </div>
       </div>
     </section>
