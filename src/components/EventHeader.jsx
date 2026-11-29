@@ -53,6 +53,7 @@ export default function EventHeader({ compact = false }) {
   return (
     <header className="@container">
       <Logo className="-mx-2 sm:mx-0" />
+      <Genres />
       <Lineup />
       <Hero />
       <DateAndPlace />
@@ -70,7 +71,31 @@ const ACT_COLORS = [
   'var(--color-brand-sun)',
 ]
 
-/** Names in the poster's wide outlined type, each in its own colour, genre beside, set time on the far side. */
+/** The night's genres, once each, in set order - one line under the wordmark. */
+function Genres() {
+  const genres = [...new Set(EVENT.lineup.map((act) => act.genre).filter(Boolean))]
+  if (genres.length === 0) return null
+  return (
+    <p
+      dir="ltr"
+      className="mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 font-poster [font-stretch:125%]
+        text-xs font-extrabold tracking-wide text-brand-cream sm:text-sm"
+    >
+      {genres.map((genre, i) => (
+        <span key={genre} className="flex items-center gap-2">
+          {i > 0 && (
+            <span className="text-brand-lime" aria-hidden="true">
+              •
+            </span>
+          )}
+          {genre}
+        </span>
+      ))}
+    </p>
+  )
+}
+
+/** Names in the poster's wide outlined type, each in its own colour, set time on the far side. */
 function Lineup() {
   if (EVENT.lineup.length === 0) {
     return <p className="poster-type mt-6 text-center text-2xl">ליינאפ {TBA}</p>
@@ -80,19 +105,12 @@ function Lineup() {
       <ul dir="ltr" className="space-y-1.5">
         {EVENT.lineup.map((act, i) => (
           <li key={act.names.join('-')} className="grid grid-cols-[1fr_auto] items-center gap-2">
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             <span
-              className="poster-type text-[clamp(1.2rem,7.4cqi,2.3rem)] leading-none tracking-tight"
+              className="poster-type min-w-0 text-[clamp(1.2rem,7.4cqi,2.3rem)] leading-none tracking-tight"
               style={{ color: ACT_COLORS[i % ACT_COLORS.length] }}
             >
               {act.names.join(' B2B ')}
             </span>
-            {act.genre && (
-              <span className="font-poster [font-stretch:125%] text-[0.7rem] font-extrabold tracking-wide text-brand-cream sm:text-xs">
-                {act.genre}
-              </span>
-            )}
-            </div>
             {act.time && (
               <span
                 className="shrink-0 rounded-full border-2 border-brand-black px-1.5 py-0.5

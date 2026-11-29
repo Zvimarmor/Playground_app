@@ -102,14 +102,14 @@ export function Sky({ children, className = '' }) {
   return (
     <div className={`relative min-h-screen overflow-hidden bg-brand-sky ${className}`}>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none">
-        <DotSpray className="-right-6 top-2 h-36 w-36 opacity-90" />
+        <DotSpray className="-right-6 top-0 h-28 w-28 opacity-90" />
         <Firework className="-left-16 -top-8 h-36 w-36 animate-burst" style={delay(0.4)} />
         <Firework className="right-[-2.5rem] top-[72rem] h-36 w-36 animate-burst" style={delay(2.6)} rays={14} />
         <Firework className="left-[-2rem] top-[58rem] h-32 w-32 animate-burst" style={delay(1.5)} />
         <DotSpray className="left-[-1.5rem] top-[54rem] h-28 w-28 opacity-80" />
         <DotSpray className="right-[-1rem] top-[78rem] h-32 w-32 opacity-80" />
 
-        <Sparkle className="right-10 top-28 h-9 w-7 animate-twinkle" />
+        <Sparkle className="right-3 top-1 h-9 w-7 animate-twinkle" />
         <Sparkle className="left-3 top-[66rem] h-7 w-6 animate-twinkle" style={delay(1.1)} />
         <Sparkle className="right-3 top-[84rem] h-10 w-8 animate-twinkle" style={delay(2)} />
         <Sparkle className="left-10 top-[70rem] h-8 w-6 animate-twinkle" style={delay(0.6)} />
