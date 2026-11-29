@@ -1,6 +1,6 @@
 /*
- * issue-receipt - issues the SUMIT receipt (קבלה) for a paid order and sends
- * its link to the buyer's phone.
+ * issue-receipt - issues the SUMIT receipt (קבלה) for a paid order and has
+ * SUMIT email it to the buyer.
  *
  *   POST { pin, orderId, redeliver? }  ->  { receipt }
  *
@@ -14,17 +14,16 @@
  * only if none is found. No receipt is ever created without that lookup
  * succeeding.
  *
- * Delivery: WhatsApp (Meta Cloud API template) when configured, otherwise or
- * on failure an SMS through SUMIT. When the buyer left an email, SUMIT also
- * emails the receipt as part of creating it.
+ * Delivery is email only, and free: SUMIT emails the receipt as part of
+ * creating it (Details.SendByEmail). Nothing here sends SMS or calls a
+ * WhatsApp API - /admin has a WhatsApp button that opens a chat with the
+ * link typed in, for the admin to send by hand. An order with no email (only
+ * ones placed before email became required) is marked delivery 'manual'.
+ * "Send again" re-sends the email through SUMIT's document send.
  *
  * Secrets (supabase secrets set ...):
- *   SUMIT_COMPANY_ID, SUMIT_API_KEY          required
- *   SUMIT_SMS_SENDER                          optional verified sender number/name
- *   SUMIT_DRAFT=true                          optional: create drafts, for testing
- *   WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID  optional; both needed for WhatsApp
- *   WHATSAPP_TEMPLATE                         approved template name (default "receipt_link")
- *   WHATSAPP_TEMPLATE_LANG                    template language (default "he")
+ *   SUMIT_COMPANY_ID, SUMIT_API_KEY   required
+ *   SUMIT_DRAFT=true                   optional: create drafts, for testing
  * SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
  */
 import { createClient } from 'jsr:@supabase/supabase-js@2'
@@ -68,7 +67,7 @@ type Receipt = {
   sumit_document_id: number | null
   document_number: number | null
   download_url: string | null
-  delivery_status: 'pending' | 'sent' | 'failed'
+  delivery_status: 'pending' | 'sent' | 'failed' | 'manual'
 }
 
 type Claim =
@@ -108,11 +107,10 @@ Deno.serve(async (req) => {
     if (claim.action === 'busy') throw new HttpError(409, 'הקבלה כבר בהפקה - נסו שוב בעוד רגע')
     if (claim.action === 'done') return json({ receipt: claim.receipt })
 
-    let receipt = claim.receipt
-    if (claim.action === 'issue') {
-      receipt = await issue(claim.order, claim.event_name, claim.lookup, receipt)
-    }
-    receipt = await deliver(claim.order, claim.event_name, receipt)
+    const receipt =
+      claim.action === 'issue'
+        ? await issue(claim.order, claim.event_name, claim.lookup, claim.receipt)
+        : await resend(claim.order, claim.receipt)
     return json({ receipt })
   } catch (err) {
     if (err instanceof HttpError) return json({ error: err.message, code: err.code }, err.status)
@@ -127,13 +125,15 @@ async function issue(order: Order, eventName: string, lookup: boolean, claimed: 
   try {
     const existing = lookup ? await findReceipt(order.id, claimed.first_claimed_at) : null
     const doc = existing ?? (await createReceipt(order, eventName))
+    // SendByEmail queued the email as part of creating the document - also
+    // when the document is one an earlier, lost attempt created.
     return await update(order.id, {
       status: 'issued',
       sumit_document_id: doc.DocumentID,
       document_number: doc.DocumentNumber ?? null,
       download_url: doc.DocumentDownloadURL ?? null,
-      email_status: order.buyer_email && !existing ? 'queued' : undefined,
       error: null,
+      ...(order.buyer_email ? emailed() : noEmail),
     })
   } catch (err) {
     // The receipt may or may not exist in SUMIT now; the next attempt looks.
@@ -202,84 +202,29 @@ async function findReceipt(orderId: string, since: string): Promise<SumitDocumen
 
 /* -------------------------------- delivery --------------------------------- */
 
-async function deliver(order: Order, eventName: string, receipt: Receipt): Promise<Receipt> {
-  if (!receipt.download_url) {
-    return update(order.id, { delivery_status: 'failed', delivery_error: 'אין קישור לקבלה' })
-  }
-  const text = messageText(order, eventName, receipt)
-  const errors: string[] = []
-
-  if (env('WHATSAPP_TOKEN') && env('WHATSAPP_PHONE_NUMBER_ID')) {
-    try {
-      await sendWhatsApp(order, receipt)
-      return update(order.id, sent('whatsapp'))
-    } catch (err) {
-      errors.push(`WhatsApp: ${message(err)}`)
-    }
-  }
-
-  try {
-    await sumit('/sms/sms/send/', {
-      Recipient: localPhone(order.buyer_phone),
-      Text: escapeHtml(text),
-      Sender: env('SUMIT_SMS_SENDER') ?? null,
-    })
-    return update(order.id, sent('sms'))
-  } catch (err) {
-    errors.push(`SMS: ${message(err)}`)
-  }
-
-  return update(order.id, { delivery_status: 'failed', delivery_channel: null, delivery_error: errors.join(' | ') })
-}
-
-const sent = (channel: 'whatsapp' | 'sms') => ({
+const emailed = () => ({
   delivery_status: 'sent',
-  delivery_channel: channel,
+  delivery_channel: 'email',
   delivery_error: null,
   delivered_at: new Date().toISOString(),
+  email_status: 'queued',
 })
 
-function messageText(order: Order, eventName: string, receipt: Receipt) {
-  const firstName = order.buyer_name.trim().split(/\s+/)[0]
-  const number = receipt.document_number ? ` מס' ${receipt.document_number}` : ''
-  return `היי ${firstName}, תודה שקנית כרטיס ל-${eventName}! הקבלה שלך${number}: ${receipt.download_url}`
-}
+/** No email on file: the admin sends the link by WhatsApp from /admin. */
+const noEmail = { delivery_status: 'manual', delivery_channel: null, delivery_error: null }
 
-/**
- * A business-initiated WhatsApp message must use a template approved in Meta
- * Business Manager. Expected body: {{1}} = first name, {{2}} = receipt link.
- */
-async function sendWhatsApp(order: Order, receipt: Receipt) {
-  const to = internationalPhone(order.buyer_phone)
-  if (!to) throw new Error('מספר טלפון לא תקין לוואטסאפ')
-  const res = await fetchWithTimeout(
-    `https://graph.facebook.com/v21.0/${env('WHATSAPP_PHONE_NUMBER_ID')}/messages`,
-    {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${env('WHATSAPP_TOKEN')}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        messaging_product: 'whatsapp',
-        to,
-        type: 'template',
-        template: {
-          name: env('WHATSAPP_TEMPLATE') ?? 'receipt_link',
-          language: { code: env('WHATSAPP_TEMPLATE_LANG') ?? 'he' },
-          components: [
-            {
-              type: 'body',
-              parameters: [
-                { type: 'text', text: order.buyer_name.trim().split(/\s+/)[0] },
-                { type: 'text', text: receipt.download_url },
-              ],
-            },
-          ],
-        },
-      }),
-    },
-  )
-  const body = await res.json().catch(() => ({}))
-  if (!res.ok || !body?.messages?.length) {
-    throw new Error(body?.error?.message ?? `HTTP ${res.status}`)
+/** "Send again": SUMIT emails the existing receipt once more. Never SMS. */
+async function resend(order: Order, receipt: Receipt): Promise<Receipt> {
+  if (!order.buyer_email) return update(order.id, noEmail)
+  try {
+    await sumit('/accounting/documents/send/', {
+      EntityID: receipt.sumit_document_id,
+      EmailAddress: order.buyer_email,
+      Original: false, // the original went out with the first email
+    })
+    return update(order.id, emailed())
+  } catch (err) {
+    return update(order.id, { delivery_status: 'failed', delivery_channel: 'email', delivery_error: `מייל: ${message(err)}` })
   }
 }
 
@@ -326,22 +271,12 @@ async function update(orderId: string, fields: Record<string, unknown>): Promise
 
 const digitsOnly = (value: string) => value.replace(/\D/g, '')
 
-/** 0521234567 for an Israeli number (SUMIT SMS takes local numbers), else as typed. */
+/** 0521234567 for an Israeli number (how it is stored on the SUMIT customer), else as typed. */
 function localPhone(value: string) {
   let digits = digitsOnly(value)
   if (digits.startsWith('00')) digits = digits.slice(2)
   if (digits.startsWith('972')) digits = `0${digits.slice(3)}`
   return digits.startsWith('0') ? digits : value.trim()
 }
-
-/** 972521234567 for WhatsApp; null when the number cannot be placed. */
-function internationalPhone(value: string) {
-  let digits = digitsOnly(value)
-  if (digits.startsWith('00')) digits = digits.slice(2)
-  if (digits.startsWith('0')) digits = `972${digits.slice(1)}`
-  return digits.length >= 11 && digits.length <= 15 ? digits : null
-}
-
-const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err))

@@ -159,7 +159,7 @@ npm run preview
 ## תעודת זהות וקבלות SUMIT
 
 **בקופה:** הרוכש ממלא תעודת זהות (חובה, נבדקת ספרת הביקורת גם בדפדפן וגם ב-`valid_israeli_id()` במסד)
-ואימייל (לא חובה). הם נשמרים ב-`orders.buyer_id_number` / `orders.buyer_email`. הזמנות ישנות נשארות בלעדיהם.
+ואימייל (חובה - אליו נשלחת הקבלה). הם נשמרים ב-`orders.buyer_id_number` / `orders.buyer_email`. הזמנות ישנות נשארות בלעדיהם.
 ת"ז לא מוחזרת לדף האישור, ומופיעה רק ב-`/admin` ובייצוא ה-CSV.
 
 **קבלה אוטומטית:** "אשר תשלום" ב-`/admin` מסמן את ההזמנה כשולמה ואז קורא ל-Edge Function
@@ -170,12 +170,12 @@ npm run preview
 2. מפיקה ב-SUMIT **קבלה** (סוג 2) עם שם, טלפון, אימייל ות"ז (בשדה `CompanyNumber`), ותשלום מסוג
    "דיגיטלי - PayBox". ב-SUMIT ניסיון חוזר יוצר מסמך כפול, אז ניסיון חוזר אחרי ניסיון שאולי הגיע ל-SUMIT
    מחפש קודם קבלה עם מזהה ההזמנה (`ExternalReference`), ויוצר חדשה רק אם לא נמצאה.
-3. שולחת את הקישור לקבלה לטלפון: וואטסאפ (Meta Cloud API) אם הוגדר, אחרת או אם נכשל - SMS דרך SUMIT.
-   אם הרוכש מסר אימייל, SUMIT שולח את הקבלה גם למייל.
+3. SUMIT שולח את הקבלה **במייל** של הרוכש כחלק מהפקתה (`Details.SendByEmail`). אין שליחת SMS ואין
+   קריאה ל-API של וואטסאפ, כך שאין עלויות שליחה. להזמנה ישנה בלי מייל השליחה מסומנת "ידנית".
 
-ב-`/admin` רואים בעמודה "קבלה": מספר + קישור ל-PDF, איך נשלחה (וואטסאפ / SMS / נכשלה), כפתור וואטסאפ
-עם הודעה מוכנה, "נסה שוב" אם ההפקה נכשלה ו"שלח שוב" אם השליחה נכשלה. להזמנה ששולמה לפני העדכון יש
-כפתור "הפק קבלה". מפתחות SUMIT וּוואטסאפ יושבים רק בסודות של Supabase.
+ב-`/admin` רואים בעמודה "קבלה": מספר + קישור ל-PDF, "נשלחה במייל" (או "אין מייל - לשלוח בוואטסאפ"),
+וכפתור **"שליחה בוואטסאפ"** שפותח צ'אט עם הקונה והודעה מוכנה עם הקישור - שליחה ידנית בחינם, בכל זמן.
+"נסה שוב" אם ההפקה נכשלה ו"שלח שוב במייל" אם המייל נכשל. מפתחות SUMIT יושבים רק בסודות של Supabase.
 
 **כשהקבלה האוטומטית לא עובדת** (SUMIT עוד לא מחובר, ה-Edge Function לא נפרסה, נפלה או לא ענתה תוך 60 שניות):
 האישור עצמו כבר נשמר לפני הקריאה לקבלה ולא מתבטל. ליד שם הקונה מופיעה תגית אדומה "חובה לשלוח קבלה ידנית
@@ -189,8 +189,10 @@ npm run preview
 
 **הקמה (פעם אחת):**
 
-1. SQL Editor: [`supabase/migration_receipts.sql`](supabase/migration_receipts.sql) (פרויקט חדש: אחרי `schema.sql`).
-2. מפתח API ב-SUMIT (https://app.sumit.co.il/developers/keys/) עם הרשאה `full` (נדרשת ל-SMS).
+1. SQL Editor, לפי הסדר: [`migration_receipts.sql`](supabase/migration_receipts.sql) (פרויקט חדש: אחרי
+   `schema.sql`), [`migration_receipts_manual.sql`](supabase/migration_receipts_manual.sql),
+   [`migration_email_delivery.sql`](supabase/migration_email_delivery.sql).
+2. מפתח API ב-SUMIT (https://app.sumit.co.il/developers/keys/) עם הרשאת `accounting` (או `full`).
 3. סודות ופריסה:
 
 ```bash
@@ -199,10 +201,7 @@ npx supabase secrets set --project-ref <project-ref> SUMIT_COMPANY_ID=<id> SUMIT
 npx supabase functions deploy issue-receipt --project-ref <project-ref> --no-verify-jwt --use-api
 ```
 
-רשות: `SUMIT_SMS_SENDER` (מספר / שם שולח מאומת ב-SUMIT), `SUMIT_DRAFT=true` (טיוטות בלבד, לבדיקה),
-ולוואטסאפ: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE` (ברירת מחדל `receipt_link`),
-`WHATSAPP_TEMPLATE_LANG` (ברירת מחדל `he`). הודעה יזומה בוואטסאפ חייבת תבנית מאושרת ב-Meta, שגוף ההודעה
-שלה מקבל `{{1}}` = שם פרטי ו-`{{2}}` = קישור לקבלה. `--no-verify-jwt` כי ההרשאה היא קוד המנהל, שנבדק במסד.
+רשות: `SUMIT_DRAFT=true` (טיוטות בלבד, לבדיקה). `--no-verify-jwt` כי ההרשאה היא קוד המנהל, שנבדק במסד.
 
 ## הוצאות וקבלות (`/admin/expenses`)
 

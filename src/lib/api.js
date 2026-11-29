@@ -82,8 +82,8 @@ export async function createOrder({
 export const RECEIPT_TIMEOUT_MS = 60_000
 
 /**
- * Issues the SUMIT receipt for a paid order and sends it to the buyer - or,
- * if it was issued already, only (re)sends it. Runs in the issue-receipt Edge
+ * Issues the SUMIT receipt for a paid order, which SUMIT emails to the buyer -
+ * or, if it was issued already, only re-sends the email. Never SMS. Runs in the issue-receipt Edge
  * Function, which holds the SUMIT keys; the database checks the PIN and makes
  * sure an order never gets two receipts.
  *

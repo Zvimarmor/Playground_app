@@ -765,7 +765,8 @@ function BuyerDetails({ order }) {
   )
 }
 
-const DELIVERY_LABELS = { whatsapp: 'וואטסאפ', sms: 'SMS' }
+// email is how receipts go out; whatsapp / sms only appear on receipts from before that.
+const DELIVERY_LABELS = { email: 'מייל', whatsapp: 'וואטסאפ', sms: 'SMS' }
 
 /**
  * The SUMIT receipt of a paid public order: its number and PDF link, how it
@@ -867,7 +868,12 @@ function ReceiptCell({ order, eventName, busy, onRun, onMarkManual }) {
             טרם נשלחה
           </Badge>
         )}
-        {receipt.email_status === 'queued' && (
+        {receipt.delivery_status === 'manual' && (
+          <Badge tone="yellow" className="px-2 py-0.5">
+            אין מייל - לשלוח בוואטסאפ
+          </Badge>
+        )}
+        {receipt.email_status === 'queued' && receipt.delivery_channel !== 'email' && (
           <Badge tone="white" className="px-2 py-0.5">
             <Mail className="h-3.5 w-3.5" />
             מייל
@@ -888,13 +894,13 @@ function ReceiptCell({ order, eventName, busy, onRun, onMarkManual }) {
               shadow-brutal-xs"
           >
             <MessageCircle className="h-3.5 w-3.5" />
-            וואטסאפ
+            שליחה בוואטסאפ
           </a>
         )}
-        {receipt.delivery_status !== 'sent' && (
+        {(receipt.delivery_status === 'failed' || receipt.delivery_status === 'pending') && order.buyer_email && (
           <Button variant="warning" busy={busy} onClick={() => onRun({ redeliver: true })} className={small}>
             <Send className="h-3.5 w-3.5" />
-            שלח שוב
+            שלח שוב במייל
           </Button>
         )}
       </div>

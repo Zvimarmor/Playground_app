@@ -276,7 +276,8 @@ function TicketSales() {
     if (!isValidIsraeliId(buyerIdNumber)) {
       return setFormError('מספר תעודת הזהות אינו תקין - בדקו את הספרות (9 ספרות, כולל ספרת ביקורת)')
     }
-    if (buyerEmail.trim() && !isValidEmail(buyerEmail)) return setFormError('כתובת האימייל אינה תקינה')
+    if (!buyerEmail.trim()) return setFormError('נא למלא כתובת אימייל - אליה תישלח הקבלה')
+    if (!isValidEmail(buyerEmail)) return setFormError('כתובת האימייל אינה תקינה - בדקו שהיא בצורה name@example.com')
     const names = guests.slice(0, extraGuests).map((name) => name.trim())
     if (names.some((name) => name.length < 2)) return setFormError('נא למלא את שמות כל המשתתפים')
     const phones = guestPhones.slice(0, extraGuests).map((phone) => phone.trim())
@@ -371,7 +372,7 @@ function TicketSales() {
                 autoComplete="off"
               />
             </Field>
-            <Field label="אימייל (לא חובה)" hint="הקבלה תישלח גם למייל">
+            <Field label="אימייל" hint="הקבלה על התשלום תישלח למייל הזה">
               <input
                 className={inputClass}
                 type="email"
