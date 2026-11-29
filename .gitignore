@@ -9,3 +9,6 @@ __pycache__
 # Customer data exports - personal details, never commit
 backups/
 *.csv
+
+# Supabase CLI local cache (linked project, CLI version) - never commit
+supabase/.temp/
