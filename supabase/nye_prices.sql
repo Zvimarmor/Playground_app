@@ -33,8 +33,8 @@ on conflict (sort_order) do update set
 -- so the price list is exactly the four above.
 delete from public.tiers where sort_order > 4;
 
--- Sales stay open through the party itself, until it ends at 04:00.
-update public.events_config set sales_end_at = timestamptz '2027-01-01 04:00+02'
+-- Sales stay open through the party itself, until it ends at 04:30.
+update public.events_config set sales_end_at = timestamptz '2027-01-01 04:30+02'
 where id = (select id from public.events_config order by created_at limit 1);
 
 commit;

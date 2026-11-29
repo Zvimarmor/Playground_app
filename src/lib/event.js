@@ -11,7 +11,7 @@ export const EVENT = {
   day: 'חמישי',
   date: '31.12.2026',
   // null shows "יפורסם בקרוב".
-  time: '21:30 - 04:00',
+  time: '21:30 - 04:30',
   venue: 'הספרייה הלאומית הישנה בגבעת רם',
   // Small line under the venue; null for none.
   venueNote: 'ירושלים',
@@ -29,6 +29,6 @@ export const EVENT = {
     { names: ['HUNA'], time: '23:00-00:30' },
     { names: ['BADGIRL'], time: '00:30-01:30' },
     { names: ['RONI'], time: '01:30-03:00' },
-    { names: ['SHO.VAV'], time: '03:00-04:00' },
+    { names: ['SHO.VAV'], time: '03:00-04:30' },
   ],
 }
