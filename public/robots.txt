@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /door
+Disallow: /admin
+
+Sitemap: https://playground.zvimarmor.com/sitemap.xml
