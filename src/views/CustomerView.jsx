@@ -311,15 +311,10 @@ function TicketSales() {
         </div>
 
         <section className="rounded-3xl border-[3px] border-brand-black bg-brand-lime p-4 shadow-brutal">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-extrabold uppercase tracking-widest text-brand-black/70">
-                הסבב שנמכר עכשיו
-              </div>
-              <div className="text-2xl font-black leading-tight">{tier.name}</div>
-            </div>
-            <Badge tone="black">מכירה עד {formatDateTime(config.sales_end_at)}</Badge>
+          <div className="text-xs font-extrabold uppercase tracking-widest text-brand-black/70">
+            הסבב שנמכר עכשיו
           </div>
+          <div className="text-2xl font-black leading-tight">{tier.name}</div>
         </section>
 
         <section className="space-y-3">
