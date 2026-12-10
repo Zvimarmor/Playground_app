@@ -11,7 +11,7 @@ import {
 import {
   STATUS_LABELS, TICKET_TYPE_LIST, TICKET_TYPES, formatDateTime, formatMoney, formatMoneyPrecise, isValidPhone, localPhone, whatsappUrl,
 } from '../lib/format'
-import { ADVERTISED_CAPACITY, OPEN_ENDED_CAPACITY, resolveActiveTier } from '../lib/tiers'
+import { ADVERTISED_CAPACITY, OPEN_ENDED_CAPACITY, resolveActiveTier, soldByTierFromOrders } from '../lib/tiers'
 import { downloadCsv } from '../lib/csv'
 import { usePinGate } from '../hooks/usePinGate'
 import PinGate from '../components/PinGate'
@@ -106,7 +106,7 @@ function Dashboard({ pin, onLock, onPinError }) {
     )
   }
 
-  const { tier: activeTier, remainingInTier } = resolveActiveTier(data.tiers, metrics.sold)
+  const { tier: activeTier, remainingInTier } = resolveActiveTier(data.tiers, soldByTierFromOrders(data.orders))
 
   const updateStatus = async (orderId, status) => {
     setBusyOrderId(orderId)

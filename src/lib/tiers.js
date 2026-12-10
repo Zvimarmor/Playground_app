@@ -1,23 +1,48 @@
 import { TICKET_TYPES } from './format'
 
+/** True once a round's date has passed. A round with no `ends_at` never expires. */
+export const tierExpired = (tier, now = Date.now()) =>
+  Boolean(tier?.ends_at) && now >= Date.parse(tier.ends_at)
+
 /**
- * Tiers fill up in `sort_order`. The active tier is the first one whose
- * cumulative capacity has not been consumed yet by the tickets sold so far.
+ * The round on sale now: the first, in `sort_order`, that has neither passed
+ * its date (`ends_at`) nor sold its own quota (`capacity`). `soldByTier` maps a
+ * round's name to the public tickets sold in it - the same rule the database
+ * applies in _create_order().
  *
  * Business rule: a group ticket is always priced entirely at the active tier,
- * even when the tier has fewer remaining spots than the group size. The sold
+ * even when the tier has fewer remaining spots than the group size. Its sold
  * count simply overflows, which moves the next buyer on to the next tier.
  */
-export function resolveActiveTier(tiers, soldCount) {
-  const sorted = [...tiers].sort((a, b) => a.sort_order - b.sort_order)
-  let cumulative = 0
-  for (const tier of sorted) {
-    cumulative += tier.capacity
-    if (soldCount < cumulative) {
-      return { tier, remainingInTier: cumulative - soldCount, totalCapacity: totalCapacity(tiers) }
+export function resolveActiveTier(tiers, soldByTier = {}, now = Date.now()) {
+  for (const tier of sortTiers(tiers)) {
+    if (tierExpired(tier, now)) continue
+    const sold = soldByTier[tier.name] ?? 0
+    if (sold < tier.capacity) {
+      return { tier, remainingInTier: tier.capacity - sold, totalCapacity: totalCapacity(tiers) }
     }
   }
-  return { tier: null, remainingInTier: 0, totalCapacity: cumulative }
+  return { tier: null, remainingInTier: 0, totalCapacity: totalCapacity(tiers) }
+}
+
+export const sortTiers = (tiers) => [...tiers].sort((a, b) => a.sort_order - b.sort_order)
+
+/** Public tickets per round name, from order rows (staff/helper and cancelled left out). */
+export function soldByTierFromOrders(orders) {
+  const sold = {}
+  for (const order of orders) {
+    if (order.payment_status === 'cancelled' || order.is_manual || !order.tier_name) continue
+    sold[order.tier_name] = (sold[order.tier_name] ?? 0) + order.tickets_count
+  }
+  return sold
+}
+
+/** Milliseconds until the next round's date passes, or null if none is ahead. */
+export function msUntilNextTierChange(tiers, now = Date.now()) {
+  const ahead = tiers
+    .map((tier) => (tier.ends_at ? Date.parse(tier.ends_at) - now : NaN))
+    .filter((ms) => ms > 0)
+  return ahead.length ? Math.min(...ahead) : null
 }
 
 /**

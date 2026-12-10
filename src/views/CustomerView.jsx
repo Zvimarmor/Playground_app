@@ -4,12 +4,13 @@ import {
   CalendarClock, Camera, CheckCircle2, ChevronLeft, DoorOpen, ExternalLink, Lock, MessageCircle, ShieldCheck, Ticket, User,
   Users, X,
 } from 'lucide-react'
-import { fetchConfig, fetchSoldCount, fetchTiers, createOrder } from '../lib/api'
+import { fetchConfig, fetchTierSales, fetchTiers, createOrder } from '../lib/api'
 import {
   GROUP_SOLD_OUT_NOTE, TICKET_TYPE_LIST, TICKET_TYPES, formatDateTime, formatMoney, isValidEmail, isValidIsraeliId,
   isValidPhone,
 } from '../lib/format'
-import { isTypeAvailable, priceFor, resolveActiveTier } from '../lib/tiers'
+import { isTypeAvailable, msUntilNextTierChange, priceFor, resolveActiveTier } from '../lib/tiers'
+import TierLadder from '../components/TierLadder'
 import { BackButton, Badge, Button, Card, ErrorBanner, Field, FullPageSpinner, Sky, inputClass } from '../components/ui'
 import EventHeader from '../components/EventHeader'
 import { EVENT } from '../lib/event'
@@ -172,7 +173,7 @@ function FindPhotosLink() {
 }
 
 function TicketSales() {
-  const [state, setState] = useState({ loading: true, error: null, config: null, tiers: [], sold: 0 })
+  const [state, setState] = useState({ loading: true, error: null, config: null, tiers: [], sold: {} })
   const [ticketType, setTicketType] = useState('single')
   const [buyerName, setBuyerName] = useState('')
   const [buyerPhone, setBuyerPhone] = useState('')
@@ -186,7 +187,7 @@ function TicketSales() {
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([fetchConfig(), fetchTiers(), fetchSoldCount()])
+    Promise.all([fetchConfig(), fetchTiers(), fetchTierSales()])
       .then(([config, tiers, sold]) => {
         if (!cancelled) setState({ loading: false, error: null, config, tiers, sold })
       })
@@ -210,15 +211,30 @@ function TicketSales() {
     setGuests(['', '', ''])
     setGuestPhones(['', '', ''])
     window.scrollTo(0, 0)
-    fetchSoldCount()
+    fetchTierSales()
       .then((latest) => setState((prev) => ({ ...prev, sold: latest })))
       .catch(() => {})
   }
 
+  // A round can end by date while the page is open: re-render at that moment
+  // (and refresh the counts) so the price shown is the one the order will get.
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const ms = msUntilNextTierChange(state.tiers, now)
+    if (ms === null || ms > 2 ** 31 - 1) return undefined
+    const timer = setTimeout(() => {
+      setNow(Date.now())
+      fetchTierSales()
+        .then((latest) => setState((prev) => ({ ...prev, sold: latest })))
+        .catch(() => {})
+    }, ms + 1000)
+    return () => clearTimeout(timer)
+  }, [state.tiers, now])
+
   const { config, tiers, sold, loading, error } = state
   const { tier } = useMemo(
-    () => resolveActiveTier(tiers, sold),
-    [tiers, sold]
+    () => resolveActiveTier(tiers, sold, now),
+    [tiers, sold, now]
   )
   // The last round sells singles only, so a stale "quad" selection falls back
   // to a single rather than rendering a price the tier does not offer.
@@ -295,7 +311,7 @@ function TicketSales() {
       setFormError(err.message)
       // Most failures mean the page is stale (tier moved on, seats ran out),
       // so bring the round and price shown here up to date.
-      fetchSoldCount()
+      fetchTierSales()
         .then((latest) => setState((prev) => ({ ...prev, sold: latest })))
         .catch(() => {})
     } finally {
@@ -310,12 +326,7 @@ function TicketSales() {
           <EventHeader />
         </div>
 
-        <section className="rounded-3xl border-[3px] border-brand-black bg-brand-lime p-4 shadow-brutal">
-          <div className="text-xs font-extrabold uppercase tracking-widest text-brand-black/70">
-            הסבב שנמכר עכשיו
-          </div>
-          <div className="text-2xl font-black leading-tight">{tier.name}</div>
-        </section>
+        <TierLadder tiers={tiers} activeTier={tier} />
 
         <section className="space-y-3">
           <h2 className="text-lg font-black text-brand-cream">בחירת כרטיס</h2>

@@ -21,8 +21,14 @@ export const fetchConfig = async () =>
 export const fetchTiers = async () =>
   unwrap(await supabase.from('tiers').select('*').order('sort_order', { ascending: true }))
 
-/** Public tickets already committed - excludes cancelled orders and staff/helper tickets. */
-export const fetchSoldCount = async () => unwrap(await supabase.rpc('sold_count'))
+/**
+ * Public tickets sold in each round, as { [round name]: count } - excludes
+ * cancelled orders and staff/helper tickets. Counts only, nothing personal.
+ */
+export const fetchTierSales = async () => {
+  const rows = unwrap(await supabase.rpc('tier_sales')) ?? []
+  return Object.fromEntries(rows.map((row) => [row.tier_name, row.sold]))
+}
 
 export const verifyPin = async (pin) => unwrap(await supabase.rpc('verify_pin', { p_pin: pin })) // 'admin' | 'helper' | null
 
