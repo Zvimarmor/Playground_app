@@ -514,7 +514,7 @@ function TicketOption({ option, pricing, selected, disabled, onSelect }) {
             <>
               {isGroup && (
                 <div className="mt-2 text-sm font-bold text-brand-black/60">
-                  {formatMoney(pricing.perPerson)} לאדם · במקום {formatMoney(pricing.fullPrice)}
+                  {formatMoney(pricing.perPerson)} לאדם
                 </div>
               )}
             </>
