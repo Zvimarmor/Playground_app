@@ -37,11 +37,8 @@ function riseLabel(tier) {
   return day.motzash ? `המחיר עולה במוצ״ש ${day.date}` : `המחיר עולה אחרי ${day.date}`
 }
 
-// Each bar runs a little longer than the one before: the price climbs.
-const BAR_WIDTHS = ['w-[76%]', 'w-[84%]', 'w-[92%]', 'w-full']
-
 /**
- * The rounds as bars that grow with the price: the one on sale now in lime
+ * The rounds, one bar each: the one on sale now in lime
  * with a "עכשיו" flag, the ones gone faded and struck through, the ones ahead
  * waiting. Static markup, no extra requests.
  */
@@ -73,7 +70,6 @@ export default function PriceStairs({ tiers, activeTier, now = Date.now() }) {
               key={tier.id}
               aria-current={current ? 'step' : undefined}
               className={`flex items-center justify-between gap-2 rounded-2xl border-2 px-3 py-1.5
-                ${BAR_WIDTHS[Math.min(i, BAR_WIDTHS.length - 1)]}
                 ${current
                   ? 'border-brand-black bg-brand-lime shadow-brutal-sm'
                   : past
