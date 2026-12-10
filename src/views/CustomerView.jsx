@@ -10,8 +10,8 @@ import {
   isValidPhone,
 } from '../lib/format'
 import { isTypeAvailable, msUntilNextTierChange, priceFor, resolveActiveTier } from '../lib/tiers'
-import TierLadder from '../components/TierLadder'
-import { BackButton, Badge, Button, Card, ErrorBanner, Field, FullPageSpinner, Sky, inputClass } from '../components/ui'
+import { NextPrice, RoundPill, nextTier } from '../components/RoundPrices'
+import { BackButton, Button, Card, ErrorBanner, Field, FullPageSpinner, Sky, inputClass } from '../components/ui'
 import EventHeader from '../components/EventHeader'
 import { EVENT } from '../lib/event'
 
@@ -281,6 +281,7 @@ function TicketSales() {
   const meta = TICKET_TYPES[selectedType]
   const extraGuests = meta.count - 1
   const pricing = priceFor(tier, selectedType)
+  const upcoming = nextTier(tiers, tier, now)
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -326,10 +327,11 @@ function TicketSales() {
           <EventHeader />
         </div>
 
-        <TierLadder tiers={tiers} activeTier={tier} />
-
         <section className="space-y-3">
-          <h2 className="text-lg font-black text-brand-cream">בחירת כרטיס</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-black text-brand-cream">בחירת כרטיס</h2>
+            <RoundPill tier={tier} hasNext={Boolean(upcoming)} />
+          </div>
           {TICKET_TYPE_LIST.map((option) => (
             <TicketOption
               key={option.key}
@@ -338,6 +340,7 @@ function TicketSales() {
               selected={option.key === selectedType}
               disabled={!isTypeAvailable(tier, option.key)}
               onSelect={() => setTicketType(option.key)}
+              nextPrice={<NextPrice active={tier} next={upcoming} priceField={option.priceField} />}
             />
           ))}
         </section>
@@ -480,7 +483,7 @@ function SoldOut() {
   )
 }
 
-function TicketOption({ option, pricing, selected, disabled, onSelect }) {
+function TicketOption({ option, pricing, selected, disabled, onSelect, nextPrice }) {
   const isGroup = option.count > 1
   return (
     <button
@@ -512,11 +515,6 @@ function TicketOption({ option, pricing, selected, disabled, onSelect }) {
             </div>
           ) : (
             <>
-              {pricing.discount > 0 && (
-                <div className="mt-2">
-                  <Badge tone="lime">חיסכון של {formatMoney(pricing.discount)}!</Badge>
-                </div>
-              )}
               {isGroup && (
                 <div className="mt-2 text-sm font-bold text-brand-black/60">
                   {formatMoney(pricing.perPerson)} לאדם · במקום {formatMoney(pricing.fullPrice)}
@@ -527,7 +525,10 @@ function TicketOption({ option, pricing, selected, disabled, onSelect }) {
         </div>
 
         {!disabled && (
-          <div className="shrink-0 text-3xl font-black">{formatMoney(pricing.total)}</div>
+          <div className="shrink-0 text-end">
+            <div className="text-3xl font-black">{formatMoney(pricing.total)}</div>
+            {nextPrice}
+          </div>
         )}
       </div>
     </button>
