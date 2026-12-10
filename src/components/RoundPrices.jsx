@@ -24,54 +24,87 @@ function lastDayOf(tier) {
   return { ...day, motzash: atMidnight && day.weekday === 'Sat' }
 }
 
-/** The round after `active` that has not already passed, or null. */
-export function nextTier(tiers, active, now = Date.now()) {
-  if (!active?.ends_at) return null
+/** "עד מוצ״ש 12.12", "עד 24.12", or "בערב עצמו" for the open-ended last round. */
+function untilLabel(tier) {
+  if (!tier.ends_at) return 'בערב עצמו'
+  const day = lastDayOf(tier)
+  return day.motzash ? `עד מוצ״ש ${day.date}` : `עד ${day.date}`
+}
+
+/** "המחיר עולה במוצ״ש 12.12" / "המחיר עולה אחרי 24.12". */
+function riseLabel(tier) {
+  const day = lastDayOf(tier)
+  return day.motzash ? `המחיר עולה במוצ״ש ${day.date}` : `המחיר עולה אחרי ${day.date}`
+}
+
+// Each bar runs a little longer than the one before: the price climbs.
+const BAR_WIDTHS = ['w-[76%]', 'w-[84%]', 'w-[92%]', 'w-full']
+
+/**
+ * The rounds as bars that grow with the price: the one on sale now in lime
+ * with a "עכשיו" flag, the ones gone faded and struck through, the ones ahead
+ * waiting. Static markup, no extra requests.
+ */
+export default function PriceStairs({ tiers, activeTier, now = Date.now() }) {
   const sorted = sortTiers(tiers)
-  return sorted.slice(sorted.findIndex((t) => t.id === active.id) + 1).find((t) => !tierExpired(t, now)) ?? null
-}
+  const activeIndex = sorted.findIndex((tier) => tier.id === activeTier?.id)
+  const hasNext = activeIndex > -1 && activeIndex < sorted.length - 1 && Boolean(activeTier.ends_at)
 
-/**
- * When the next price takes over, as a short prefix for it: "אחרי מוצ״ש",
- * "מ-25.12", or "בערב עצמו" for the open-ended last round.
- */
-export function whenNext(active, next) {
-  if (!next.ends_at) return 'בערב עצמו'
-  const day = lastDayOf(active)
-  if (day.motzash) return 'אחרי מוצ״ש'
-  return `אחרי ${day.date}`
-}
-
-/**
- * One small pill beside "בחירת כרטיס": the round on sale and when its price
- * goes up - "מוקדמות · עד מוצ״ש 12.12".
- */
-export function RoundPill({ tier, hasNext }) {
-  const day = tier.ends_at && hasNext ? lastDayOf(tier) : null
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-brand-black bg-brand-lime px-3 py-0.5 text-xs font-extrabold shadow-brutal-xs sm:text-sm">
-      <span className="sr-only">הסבב שנמכר עכשיו: </span>
-      {tier.name}
-      {day && (
-        <>
-          <span aria-hidden="true">·</span>
-          <span>עד {day.motzash ? `מוצ״ש ${day.date}` : day.date}</span>
-        </>
-      )}
-    </span>
-  )
-}
+    <section
+      aria-label="מחירי הכרטיסים"
+      className="rounded-3xl border-[3px] border-brand-black bg-brand-cream p-4 shadow-brutal"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <h2 className="text-lg font-black leading-tight">מחירי הכרטיסים</h2>
+        {hasNext && (
+          <span className="rounded-full border-2 border-brand-black bg-brand-coral px-3 py-0.5 text-xs font-extrabold text-brand-white shadow-brutal-xs sm:text-sm">
+            {riseLabel(activeTier)}
+          </span>
+        )}
+      </div>
 
-/**
- * Under a ticket's price: what the same ticket will cost in the next round
- * ("אחרי מוצ״ש ₪100"), or that it stops being sold ("עד 24.12 בלבד").
- */
-export function NextPrice({ active, next, priceField }) {
-  if (!next) return null
-  const price = next[priceField]
-  const text =
-    price === null || price === undefined || price === ''
-      ? `עד ${lastDayOf(active).date} בלבד`
-      : `${whenNext(active, next)} ${formatMoney(price)}`
-  return <div className="mt-0.5 text-xs font-bold text-brand-black/55">{text}</div>
+      <ol className="mt-3 space-y-2">
+        {sorted.map((tier, i) => {
+          const current = i === activeIndex
+          const past = activeIndex > -1 ? i < activeIndex : tierExpired(tier, now)
+          return (
+            <li
+              key={tier.id}
+              aria-current={current ? 'step' : undefined}
+              className={`flex items-center justify-between gap-2 rounded-2xl border-2 px-3 py-1.5
+                ${BAR_WIDTHS[Math.min(i, BAR_WIDTHS.length - 1)]}
+                ${current
+                  ? 'border-brand-black bg-brand-lime shadow-brutal-sm'
+                  : past
+                    ? 'border-brand-black/25 text-brand-black/40'
+                    : 'border-brand-black bg-brand-white'}`}
+            >
+              <div className="min-w-0 leading-tight">
+                <div className="flex items-center gap-1.5">
+                  <span className={`font-black ${past ? 'line-through' : ''}`}>{tier.name}</span>
+                  {current && (
+                    <span className="rounded-full bg-brand-black px-1.5 text-[0.65rem] font-extrabold leading-4 text-brand-lime">
+                      עכשיו
+                    </span>
+                  )}
+                </div>
+                <div className={`text-xs font-bold ${past ? '' : 'text-brand-black/60'}`}>
+                  {past ? 'נגמר' : untilLabel(tier)}
+                </div>
+              </div>
+              <div className={`shrink-0 text-end leading-tight tabular-nums ${past ? 'line-through' : ''}`}>
+                <div className="text-xl font-black">{formatMoney(tier.price_single)}</div>
+                {tier.price_quad != null && (
+                  <div className={`text-[0.7rem] font-bold ${past ? '' : 'text-brand-black/60'}`}>
+                    רביעייה {formatMoney(tier.price_quad)}
+                  </div>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+    </section>
+  )
 }
