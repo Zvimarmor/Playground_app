@@ -21,6 +21,15 @@
  * ones placed before email became required) is marked delivery 'manual'.
  * "Send again" re-sends the email through SUMIT's document send.
  *
+ *   POST { pin, orderId, kind: 'credit', redeliver? }  ->  { receipt }
+ *
+ * Credit (קבלת זיכוי): called by /admin right after it cancels a paid order
+ * whose receipt was issued. credit_claim() in the database plays the part
+ * receipt_claim() plays for receipts - only orders it marked as due when they
+ * were cancelled, and at most one attempt at a time. SUMIT's documents/cancel
+ * creates the cancellation document for the original receipt; it is then
+ * emailed to the buyer. It does not refund the PayBox payment.
+ *
  * Secrets (supabase secrets set ...):
  *   SUMIT_COMPANY_ID, SUMIT_API_KEY   required
  *   SUMIT_DRAFT=true                   optional: create drafts, for testing
@@ -30,6 +39,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 
 const SUMIT_API = 'https://api.sumit.co.il'
 const RECEIPT = 2 // SUMIT Accounting_Typed_DocumentType.Receipt
+const CREDIT_RECEIPT = 7 // SUMIT Accounting_Typed_DocumentType.CreditReceipt
 const PAYMENT_DIGITAL = 6 // SUMIT Accounting_Typed_DocumentPaymentType.Digital
 const HEBREW = 0
 const TIMEOUT_MS = 30_000
@@ -68,12 +78,21 @@ type Receipt = {
   document_number: number | null
   download_url: string | null
   delivery_status: 'pending' | 'sent' | 'failed' | 'manual'
+  credit_status: 'pending' | 'issuing' | 'issued' | 'failed' | 'manual' | 'none' | null
+  credit_first_claimed_at: string | null
+  credit_document_id: number | null
 }
 
 type Claim =
   | { action: 'busy'; receipt: Receipt }
   | { action: 'done'; receipt: Receipt }
   | { action: 'issue'; lookup: boolean; order: Order; receipt: Receipt; event_name: string }
+  | { action: 'deliver'; order: Order; receipt: Receipt; event_name: string }
+
+type CreditClaim =
+  | { action: 'busy'; receipt: Receipt }
+  | { action: 'done'; receipt: Receipt }
+  | { action: 'credit'; lookup: boolean; order: Order; receipt: Receipt; event_name: string }
   | { action: 'deliver'; order: Order; receipt: Receipt; event_name: string }
 
 class HttpError extends Error {
@@ -87,11 +106,12 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
 
   try {
-    const { pin, orderId, redeliver } = await req.json().catch(() => ({}))
+    const { pin, orderId, redeliver, kind } = await req.json().catch(() => ({}))
     if (typeof pin !== 'string' || typeof orderId !== 'string') throw new HttpError(400, 'בקשה לא תקינה')
     if (!env('SUMIT_COMPANY_ID') || !env('SUMIT_API_KEY')) {
       throw new HttpError(500, 'SUMIT לא הוגדר בשרת (SUMIT_COMPANY_ID / SUMIT_API_KEY)')
     }
+    if (kind === 'credit') return json({ receipt: await handleCredit(pin, orderId, redeliver === true) })
 
     const { data, error } = await db.rpc('receipt_claim', {
       p_pin: pin,
@@ -149,6 +169,12 @@ type SumitDocument = {
   ExternalReference?: string | null
 }
 
+type SumitListDocument = SumitDocument & {
+  Description?: string | null
+  CustomerName?: string | null
+  DocumentValue?: number | null
+}
+
 async function createReceipt(order: Order, eventName: string): Promise<SumitDocument> {
   const amount = Number(order.total_amount)
   const tickets = order.tickets_count === 1 ? 'כרטיס אחד' : `${order.tickets_count} כרטיסים`
@@ -198,6 +224,103 @@ async function findReceipt(orderId: string, since: string): Promise<SumitDocumen
     if (!page.HasNextPage) return null
   }
   throw new Error('חיפוש קבלה קיימת ב-SUMIT לא הסתיים')
+}
+
+/* --------------------------------- credits --------------------------------- */
+
+async function handleCredit(pin: string, orderId: string, redeliver: boolean): Promise<Receipt> {
+  const { data, error } = await db.rpc('credit_claim', { p_pin: pin, p_order_id: orderId, p_redeliver: redeliver })
+  if (error) throw new HttpError(error.code === '28000' ? 401 : 400, error.message, error.code)
+  const claim = data as CreditClaim
+  if (claim.action === 'busy') throw new HttpError(409, 'הזיכוי כבר בהפקה - נסו שוב בעוד רגע')
+  if (claim.action === 'done') return claim.receipt
+  if (claim.action === 'deliver') return await sendCredit(claim.order, claim.receipt.credit_document_id!)
+  return await issueCredit(claim.order, claim.event_name, claim.lookup, claim.receipt)
+}
+
+async function issueCredit(order: Order, eventName: string, lookup: boolean, receipt: Receipt): Promise<Receipt> {
+  try {
+    // The receipt to cancel. An order whose receipt attempt failed or got
+    // stuck may still have one in SUMIT - look; nothing there, nothing to credit.
+    let originalId = receipt.status === 'issued' ? receipt.sumit_document_id : null
+    if (!originalId) {
+      const found = await findReceipt(order.id, receipt.first_claimed_at)
+      if (!found) return await update(order.id, { credit_status: 'none', credit_error: null })
+      await update(order.id, {
+        status: 'issued',
+        sumit_document_id: found.DocumentID,
+        document_number: found.DocumentNumber ?? null,
+        download_url: found.DocumentDownloadURL ?? null,
+        error: null,
+      })
+      originalId = found.DocumentID
+    }
+
+    const existing = lookup ? await findCredit(order, receipt.credit_first_claimed_at ?? new Date().toISOString()) : null
+    const doc =
+      existing ??
+      (await sumit<SumitDocument>('/accounting/documents/cancel/', {
+        DocumentID: originalId,
+        Description: `ביטול כרטיס ל-${eventName} (הזמנה ${shortRef(order.id)})`,
+      }))
+    await update(order.id, {
+      credit_status: 'issued',
+      credit_document_id: doc.DocumentID,
+      credit_document_number: doc.DocumentNumber ?? null,
+      credit_download_url: doc.DocumentDownloadURL ?? null,
+      credit_error: null,
+    })
+    return await sendCredit(order, doc.DocumentID)
+  } catch (err) {
+    await update(order.id, { credit_status: 'failed', credit_error: message(err) })
+    throw new HttpError(502, `הפקת הזיכוי נכשלה: ${message(err)}`)
+  }
+}
+
+const shortRef = (orderId: string) => orderId.slice(0, 8)
+
+/**
+ * A credit an earlier attempt already made, whose outcome was lost. SUMIT's
+ * cancellation document has no ExternalReference of its own, so it is
+ * matched by the order's short ref in its description, or else by buyer name
+ * and amount.
+ */
+async function findCredit(order: Order, since: string): Promise<SumitDocument | null> {
+  const from = new Date(new Date(since).getTime() - 24 * 3600 * 1000).toISOString().slice(0, 10)
+  const amount = Math.abs(Number(order.total_amount))
+  const matches: SumitDocument[] = []
+  for (let start = 0; start < 10_000; start += 1000) {
+    const page = await sumit<{ Documents: SumitListDocument[] | null; HasNextPage: boolean }>(
+      '/accounting/documents/list/',
+      { DocumentTypes: [CREDIT_RECEIPT], DateFrom: from, Paging: { StartIndex: start, PageSize: 1000 } },
+    )
+    for (const doc of page.Documents ?? []) {
+      if (doc.ExternalReference === order.id || doc.Description?.includes(shortRef(order.id))) return doc
+      if (doc.CustomerName?.trim() === order.buyer_name.trim() && Math.abs(Number(doc.DocumentValue)) === amount) {
+        matches.push(doc)
+      }
+    }
+    if (!page.HasNextPage) break
+  }
+  if (matches.length > 1) {
+    throw new Error('נמצאו כמה זיכויים אפשריים ב-SUMIT ללקוח הזה - בדקו שם וסמנו "הופק ידנית"')
+  }
+  return matches[0] ?? null
+}
+
+/** Emails the credit receipt to the buyer. Never SMS. */
+async function sendCredit(order: Order, documentId: number): Promise<Receipt> {
+  if (!order.buyer_email) return update(order.id, { credit_delivery_status: 'manual', credit_delivery_error: null })
+  try {
+    await sumit('/accounting/documents/send/', { EntityID: documentId, EmailAddress: order.buyer_email, Original: true })
+    return update(order.id, {
+      credit_delivery_status: 'sent',
+      credit_delivery_error: null,
+      credit_delivered_at: new Date().toISOString(),
+    })
+  } catch (err) {
+    return update(order.id, { credit_delivery_status: 'failed', credit_delivery_error: `מייל: ${message(err)}` })
+  }
 }
 
 /* -------------------------------- delivery --------------------------------- */

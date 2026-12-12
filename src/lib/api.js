@@ -98,9 +98,13 @@ export const RECEIPT_TIMEOUT_MS = 60_000
  * Error whose message is a Hebrew reason fit to show on the order. `status`
  * is the HTTP status when there was one (409 = already being issued).
  *
+ * With `credit: true` it issues instead the credit receipt (קבלת זיכוי) for
+ * a cancelled order's receipt and emails it - or with `redeliver` re-sends it.
+ * The database makes sure an order is never credited twice.
+ *
  * @returns {Promise<object>} the order's receipts row
  */
-export async function issueReceipt(pin, orderId, { redeliver = false, timeoutMs = RECEIPT_TIMEOUT_MS } = {}) {
+export async function issueReceipt(pin, orderId, { redeliver = false, credit = false, timeoutMs = RECEIPT_TIMEOUT_MS } = {}) {
   let timer
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(
@@ -112,7 +116,9 @@ export async function issueReceipt(pin, orderId, { redeliver = false, timeoutMs 
     const call = (async () => {
       let result
       try {
-        result = await supabase.functions.invoke('issue-receipt', { body: { pin, orderId, redeliver } })
+        result = await supabase.functions.invoke('issue-receipt', {
+          body: { pin, orderId, redeliver, ...(credit ? { kind: 'credit' } : {}) },
+        })
       } catch (err) {
         throw Object.assign(new Error(`שרת הקבלות לא זמין: ${err?.message ?? err}`), { status: 0 })
       }
@@ -146,6 +152,14 @@ export async function issueReceipt(pin, orderId, { redeliver = false, timeoutMs 
  */
 export const recordReceiptFailure = async (pin, orderId, reason) =>
   unwrap(await supabase.rpc('admin_record_receipt_failure', { p_pin: pin, p_order_id: orderId, p_error: reason }))
+
+/** Notes why a cancelled order's credit receipt failed, when the Edge Function could not. */
+export const recordCreditFailure = async (pin, orderId, reason) =>
+  unwrap(await supabase.rpc('admin_record_credit_failure', { p_pin: pin, p_order_id: orderId, p_error: reason }))
+
+/** "זיכוי הופק ידנית" (manual = true) and its undo (false). */
+export const setCreditManual = async (pin, orderId, manual) =>
+  unwrap(await supabase.rpc('admin_set_credit_manual', { p_pin: pin, p_order_id: orderId, p_manual: manual }))
 
 /** "סמן שהופקה ידנית" (manual = true) and its undo (false). */
 export const setReceiptManual = async (pin, orderId, manual, note = null) =>

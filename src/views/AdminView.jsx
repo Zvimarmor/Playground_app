@@ -5,8 +5,8 @@ import {
   CheckCircle2, Receipt, Send, Ticket, TriangleAlert, Undo2, UserPlus, Users, XCircle,
 } from 'lucide-react'
 import {
-  createOrder, fetchConfig, fetchOrdersWithTickets, fetchTiers, issueReceipt, recordReceiptFailure, setOrderStatus,
-  setReceiptManual, subscribeToChanges,
+  createOrder, fetchConfig, fetchOrdersWithTickets, fetchTiers, issueReceipt, recordCreditFailure, recordReceiptFailure,
+  setCreditManual, setOrderStatus, setReceiptManual, subscribeToChanges,
 } from '../lib/api'
 import {
   STATUS_LABELS, TICKET_TYPE_LIST, TICKET_TYPES, formatDateTime, formatMoney, formatMoneyPrecise, isValidPhone, localPhone, whatsappUrl,
@@ -124,6 +124,50 @@ function Dashboard({ pin, onLock, onPinError }) {
     const order = data.orders.find((candidate) => candidate.id === orderId)
     if (status === 'paid' && order && !order.is_manual && Number(order.total_amount) > 0) {
       await runReceipt(orderId)
+    }
+    // A cancelled order whose receipt was issued (or may have been) gets its
+    // credit receipt straight away. The cancellation already stands.
+    if (status === 'cancelled' && order && creditDueOnCancel(order)) {
+      await runCredit(orderId)
+    }
+  }
+
+  // Never throws, like runReceipt: the order stays cancelled whatever happens.
+  const runCredit = async (orderId, options) => {
+    setReceiptBusyId(orderId)
+    setReceiptNotice(null)
+    try {
+      await issueReceipt(pin, orderId, { ...options, credit: true })
+    } catch (err) {
+      if (onPinError(err)) return
+      const reason = err?.message || String(err)
+      if (err?.status !== 409 && !options?.redeliver) {
+        await recordCreditFailure(pin, orderId, reason).catch(() => {})
+      }
+      setReceiptNotice(
+        new Error(
+          options?.redeliver
+            ? `שליחת הזיכוי נכשלה: ${reason}`
+            : err?.status === 409
+              ? reason
+              : `ההזמנה בוטלה ✓ אבל קבלת הזיכוי לא הופקה אוטומטית - צריך להפיק אותה ב-SUMIT. הסיבה: ${reason}`
+        )
+      )
+    } finally {
+      setReceiptBusyId(null)
+      await load()
+    }
+  }
+
+  const markCreditManual = async (orderId, manual) => {
+    setReceiptBusyId(orderId)
+    try {
+      await setCreditManual(pin, orderId, manual)
+    } catch (err) {
+      if (!onPinError(err)) setError(err)
+    } finally {
+      setReceiptBusyId(null)
+      await load()
     }
   }
 
@@ -323,6 +367,8 @@ function Dashboard({ pin, onLock, onPinError }) {
           onCancel={setCancelTarget}
           onReceipt={runReceipt}
           onMarkManual={markManual}
+          onCredit={runCredit}
+          onMarkCreditManual={markCreditManual}
         />
       </div>
 
@@ -348,12 +394,24 @@ function Dashboard({ pin, onLock, onPinError }) {
             )}
             <br />
             אי אפשר לשחזר הזמנה שבוטלה.
-            {cancelTarget.receipt?.status === 'issued' && (
+            {cancelTarget.payment_status === 'paid' && creditDueOnCancel(cancelTarget) && (
               <>
                 <br />
                 <strong className="text-brand-black">
-                  כבר הופקה קבלה {cancelTarget.receipt.document_number ?? ''} - אם מחזירים כסף, צריך להפיק לה קבלה
-                  מבטלת ב-SUMIT.
+                  {cancelTarget.receipt.status === 'issued'
+                    ? `לקבלה ${cancelTarget.receipt.document_number ?? ''} תופק קבלת זיכוי ב-SUMIT`
+                    : 'אם הופקה קבלה ב-SUMIT, תופק לה קבלת זיכוי'}
+                  {cancelTarget.buyer_email ? ' ותישלח לקונה במייל.' : '. אין מייל - שולחים בוואטסאפ.'}
+                </strong>
+                <br />
+                את הכסף מחזירים בנפרד ב-PayBox.
+              </>
+            )}
+            {cancelTarget.payment_status === 'paid' && cancelTarget.receipt?.status === 'manual' && (
+              <>
+                <br />
+                <strong className="text-brand-black">
+                  הקבלה הופקה ידנית - את הזיכוי צריך להפיק ידנית ב-SUMIT.
                 </strong>
               </>
             )}
@@ -615,10 +673,12 @@ function GuestPills({ tickets, buyerPhone }) {
   )
 }
 
-function AllOrders({ orders, busyOrderId, receiptBusyId, eventName, onCancel, onReceipt, onMarkManual }) {
+function AllOrders({
+  orders, busyOrderId, receiptBusyId, eventName, onCancel, onReceipt, onMarkManual, onCredit, onMarkCreditManual,
+}) {
   const [onlyMissing, setOnlyMissing] = useState(false)
-  // While its receipt is being issued, an order is not "missing" one yet.
-  const problemOf = (order) => (receiptBusyId === order.id ? null : receiptProblem(order))
+  // While its receipt / credit is being issued, an order is not "missing" one yet.
+  const problemOf = (order) => (receiptBusyId === order.id ? null : receiptProblem(order) ?? creditProblem(order))
   const missing = orders.filter((order) => problemOf(order))
   const shown = onlyMissing ? missing : orders
   const filterClass = (active) =>
@@ -646,13 +706,13 @@ function AllOrders({ orders, busyOrderId, receiptBusyId, eventName, onCancel, on
             )}
           >
             <TriangleAlert className="h-4 w-4" />
-            חסרה קבלה / שגיאה ({missing.length})
+            חסרה קבלה / זיכוי ({missing.length})
           </button>
         </div>
       </div>
       {onlyMissing && missing.length === 0 && (
         <Card className="text-center text-sm font-extrabold text-brand-black/60">
-          אין הזמנות ששולמו בלי קבלה 🎉
+          אין הזמנות שחסרה להן קבלה או זיכוי 🎉
         </Card>
       )}
       <Card className={`overflow-x-auto p-0 ${onlyMissing && missing.length === 0 ? 'hidden' : ''}`}>
@@ -695,7 +755,10 @@ function AllOrders({ orders, busyOrderId, receiptBusyId, eventName, onCancel, on
                         הלפר / ידני
                       </Badge>
                     )}
-                    <ManualReceiptAlert problem={problemOf(order)} />
+                    <ManualReceiptAlert
+                      problem={problemOf(order)}
+                      label={order.payment_status === 'cancelled' ? CREDIT_ALERT : undefined}
+                    />
                     <GuestPills tickets={tickets} buyerPhone={order.buyer_phone} />
                   </td>
                   <td className="p-3 font-bold text-brand-black/60" dir="ltr">
@@ -716,13 +779,23 @@ function AllOrders({ orders, busyOrderId, receiptBusyId, eventName, onCancel, on
                     <StatusPill status={order.payment_status} />
                   </td>
                   <td className="p-3">
-                    <ReceiptCell
-                      order={order}
-                      eventName={eventName}
-                      busy={receiptBusyId === order.id}
-                      onRun={(options) => onReceipt(order.id, options)}
-                      onMarkManual={(manual) => onMarkManual(order.id, manual)}
-                    />
+                    {order.payment_status === 'cancelled' ? (
+                      <CreditCell
+                        order={order}
+                        eventName={eventName}
+                        busy={receiptBusyId === order.id}
+                        onRun={(options) => onCredit(order.id, options)}
+                        onMarkManual={(manual) => onMarkCreditManual(order.id, manual)}
+                      />
+                    ) : (
+                      <ReceiptCell
+                        order={order}
+                        eventName={eventName}
+                        busy={receiptBusyId === order.id}
+                        onRun={(options) => onReceipt(order.id, options)}
+                        onMarkManual={(manual) => onMarkManual(order.id, manual)}
+                      />
+                    )}
                   </td>
                   <td className="p-3 font-bold text-brand-black/70" dir="ltr">
                     {tickets.filter((ticket) => ticket.is_checked_in).length} / {tickets.length}
@@ -930,8 +1003,179 @@ function receiptProblem(order) {
   return null
 }
 
+/**
+ * Cancelling this paid order should credit its receipt: one was issued, or
+ * an attempt failed / got stuck and may have reached SUMIT. Same rule as
+ * set_order_status() in the database.
+ */
+const creditDueOnCancel = (order) =>
+  !order.is_manual && ['issued', 'failed', 'issuing'].includes(order.receipt?.status)
+
+const CREDIT_ALERT = 'חובה להפיק זיכוי ידני (שגיאה בהפקת זיכוי)'
+
+/**
+ * Why a cancelled order's credit receipt is still missing, or null. Orders
+ * cancelled before credits were automatic have no credit_status and are
+ * left alone - those are credited by hand.
+ */
+function creditProblem(order) {
+  if (order.payment_status !== 'cancelled') return null
+  const receipt = order.receipt
+  if (!receipt?.credit_status) return null
+  if (receipt.credit_status === 'failed') return receipt.credit_error || 'שגיאה לא ידועה'
+  if (receipt.credit_status === 'pending') return 'הזיכוי עדיין לא הופק'
+  if (
+    receipt.credit_status === 'issuing' &&
+    Date.now() - new Date(receipt.credit_claimed_at).getTime() > STALE_ISSUING_MS
+  ) {
+    return 'ההפקה נתקעה - לא התקבלה תשובה משרת הקבלות'
+  }
+  return null
+}
+
+/**
+ * A cancelled order's receipt column: the original receipt and its credit
+ * receipt (קבלת זיכוי) - number, PDF link, how it reached the buyer, a
+ * WhatsApp chat with the link typed in, and a retry. Retrying never credits
+ * twice.
+ */
+function CreditCell({ order, eventName, busy, onRun, onMarkManual }) {
+  const receipt = order.receipt
+  if (!receipt || order.is_manual) return <span className="text-brand-black/40">—</span>
+  const small = 'whitespace-nowrap px-3 py-1.5 text-xs'
+  const problem = creditProblem(order)
+  const original = receipt.document_number ? (
+    <div className="text-brand-black/50 line-through">קבלה {receipt.document_number}</div>
+  ) : null
+
+  // Cancelled before credits were automatic, or the receipt was made by hand.
+  if (!receipt.credit_status) {
+    if (receipt.status !== 'issued' && receipt.status !== 'manual') return <span className="text-brand-black/40">—</span>
+    return (
+      <div className="space-y-1 text-xs font-bold">
+        {original}
+        <div className="text-brand-black/60">זיכוי ידני ב-SUMIT</div>
+      </div>
+    )
+  }
+  if (busy && (problem || receipt.credit_status !== 'issued')) {
+    return <Badge tone="yellow">זיכוי בהפקה…</Badge>
+  }
+  if (problem) {
+    return (
+      <div className="space-y-1.5 text-xs font-bold">
+        {original}
+        <ManualReceiptAlert problem={problem} label={CREDIT_ALERT} />
+        <div className="flex flex-wrap gap-1.5">
+          <Button variant="warning" busy={busy} onClick={() => onRun()} className={small}>
+            <FileText className="h-4 w-4" />
+            {receipt.credit_status === 'pending' ? 'הפק זיכוי' : 'נסה שוב'}
+          </Button>
+          <Button variant="ghost" busy={busy} onClick={() => onMarkManual(true)} className={small}>
+            <CheckCircle2 className="h-4 w-4" />
+            סמן שהופק ידנית
+          </Button>
+        </div>
+      </div>
+    )
+  }
+  if (receipt.credit_status === 'issuing') return <Badge tone="yellow">זיכוי בהפקה…</Badge>
+  if (receipt.credit_status === 'none') {
+    return <div className="text-xs font-bold text-brand-black/50">לא הופקה קבלה - אין צורך בזיכוי</div>
+  }
+  if (receipt.credit_status === 'manual') {
+    return (
+      <div className="space-y-1.5 text-xs font-bold">
+        {original}
+        <Badge tone="lime" className="px-2 py-0.5">
+          <CheckCircle2 className="h-3.5 w-3.5" />
+          זיכוי הופק ידנית
+        </Badge>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onMarkManual(false)}
+          className="flex items-center gap-1 text-brand-black/60 underline underline-offset-2 disabled:opacity-50"
+        >
+          <Undo2 className="h-3.5 w-3.5" />
+          בטל סימון
+        </button>
+      </div>
+    )
+  }
+
+  const firstName = order.buyer_name.trim().split(/\s+/)[0]
+  const chatUrl = receipt.credit_download_url
+    ? whatsappUrl(
+        order.buyer_phone,
+        `היי ${firstName}, ההזמנה שלך ל-${eventName ?? 'PLAYGROUND'} בוטלה. קבלת הזיכוי` +
+          `${receipt.credit_document_number ? ` מס' ${receipt.credit_document_number}` : ''}: ${receipt.credit_download_url}`
+      )
+    : null
+  const label = `זיכוי ${receipt.credit_document_number ?? ''}`
+
+  return (
+    <div className="space-y-1.5 text-xs font-bold">
+      {original}
+      {receipt.credit_download_url ? (
+        <a
+          href={receipt.credit_download_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 font-black underline decoration-2 underline-offset-4"
+        >
+          <FileText className="h-4 w-4" />
+          {label}
+        </a>
+      ) : (
+        <span className="font-black">{label}</span>
+      )}
+      <div className="flex flex-wrap items-center gap-1">
+        {receipt.credit_delivery_status === 'sent' && (
+          <Badge tone="lime" className="px-2 py-0.5">
+            נשלח במייל
+          </Badge>
+        )}
+        {receipt.credit_delivery_status === 'failed' && (
+          <Badge tone="coral" className="px-2 py-0.5">
+            <span title={receipt.credit_delivery_error ?? ''}>השליחה נכשלה</span>
+          </Badge>
+        )}
+        {receipt.credit_delivery_status === 'manual' && (
+          <Badge tone="yellow" className="px-2 py-0.5">
+            אין מייל - לשלוח בוואטסאפ
+          </Badge>
+        )}
+      </div>
+      {receipt.credit_delivery_status === 'failed' && receipt.credit_delivery_error && (
+        <div className="max-w-[14rem] text-brand-coral">{receipt.credit_delivery_error}</div>
+      )}
+      <div className="flex flex-wrap gap-1.5">
+        {chatUrl && (
+          <a
+            href={chatUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-xl border-2 border-brand-black bg-brand-whatsapp px-2.5 py-1
+              shadow-brutal-xs"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            שליחה בוואטסאפ
+          </a>
+        )}
+        {receipt.credit_delivery_status !== 'sent' && receipt.credit_delivery_status !== 'manual' && order.buyer_email && (
+          <Button variant="warning" busy={busy} onClick={() => onRun({ redeliver: true })} className={small}>
+            <Send className="h-3.5 w-3.5" />
+            שלח שוב במייל
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 /** The red "send a receipt by hand" warning, with the technical reason one tap away. */
-function ManualReceiptAlert({ problem }) {
+function ManualReceiptAlert({ problem, label = 'חובה לשלוח קבלה ידנית (שגיאה בהפקת קבלה)' }) {
   if (!problem) return null
   return (
     <details className="mt-1.5 max-w-[16rem] text-start">
@@ -941,7 +1185,7 @@ function ManualReceiptAlert({ problem }) {
           px-2 py-1 text-xs font-black leading-snug text-brand-white shadow-brutal-xs [&::-webkit-details-marker]:hidden"
       >
         <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" />
-        חובה לשלוח קבלה ידנית (שגיאה בהפקת קבלה)
+        {label}
       </summary>
       <div className="mt-1 rounded-lg border border-brand-black/30 bg-brand-white px-2 py-1 text-[0.7rem] font-bold text-brand-black/70">
         {problem}
