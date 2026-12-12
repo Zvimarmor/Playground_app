@@ -397,14 +397,17 @@ function Dashboard({ pin, onLock, onPinError }) {
             {cancelTarget.payment_status === 'paid' && creditDueOnCancel(cancelTarget) && (
               <>
                 <br />
-                <strong className="text-brand-black">
+                <span className="mt-3 block rounded-xl border-2 border-brand-black bg-brand-yellow p-3 text-brand-black">
+                  <strong className="flex items-center gap-1.5">
+                    <TriangleAlert className="h-4 w-4 shrink-0" />
+                    שימו לב: הביטול יפיק אוטומטית קבלת זיכוי ב-SUMIT
+                  </strong>
                   {cancelTarget.receipt.status === 'issued'
-                    ? `לקבלה ${cancelTarget.receipt.document_number ?? ''} תופק קבלת זיכוי ב-SUMIT`
-                    : 'אם הופקה קבלה ב-SUMIT, תופק לה קבלת זיכוי'}
-                  {cancelTarget.buyer_email ? ' ותישלח לקונה במייל.' : '. אין מייל - שולחים בוואטסאפ.'}
-                </strong>
-                <br />
-                את הכסף מחזירים בנפרד ב-PayBox.
+                    ? `הזיכוי יבטל את קבלה ${cancelTarget.receipt.document_number ?? ''}`
+                    : 'אם הופקה קבלה ב-SUMIT, הזיכוי יבטל אותה'}
+                  {cancelTarget.buyer_email ? ' וישלח לקונה במייל.' : '. אין לקונה מייל - שולחים לו בוואטסאפ.'}{' '}
+                  את הכסף עצמו מחזירים בנפרד ב-PayBox.
+                </span>
               </>
             )}
             {cancelTarget.payment_status === 'paid' && cancelTarget.receipt?.status === 'manual' && (
