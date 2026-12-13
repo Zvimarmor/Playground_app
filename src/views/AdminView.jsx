@@ -146,11 +146,13 @@ function Dashboard({ pin, onLock, onPinError }) {
       }
       setReceiptNotice(
         new Error(
-          options?.redeliver
-            ? `שליחת הזיכוי נכשלה: ${reason}`
-            : err?.status === 409
-              ? reason
-              : `ההזמנה בוטלה ✓ אבל קבלת הזיכוי לא הופקה אוטומטית - צריך להפיק אותה ב-SUMIT. הסיבה: ${reason}`
+          isSumitBillingBlock(reason)
+            ? SUMIT_BILLING_MESSAGE
+            : options?.redeliver
+              ? `שליחת הזיכוי נכשלה: ${reason}`
+              : err?.status === 409
+                ? reason
+                : `ההזמנה בוטלה ✓ אבל קבלת הזיכוי לא הופקה אוטומטית - צריך להפיק אותה ב-SUMIT. הסיבה: ${reason}`
         )
       )
     } finally {
@@ -189,11 +191,13 @@ function Dashboard({ pin, onLock, onPinError }) {
       }
       setReceiptNotice(
         new Error(
-          options?.redeliver
-            ? `שליחת הקבלה נכשלה: ${reason}`
-            : err?.status === 409
-              ? reason
-              : `התשלום אושר ✓ אבל הקבלה לא הופקה אוטומטית - חובה לשלוח קבלה ידנית. הסיבה: ${reason}`
+          isSumitBillingBlock(reason)
+            ? SUMIT_BILLING_MESSAGE
+            : options?.redeliver
+              ? `שליחת הקבלה נכשלה: ${reason}`
+              : err?.status === 409
+                ? reason
+                : `התשלום אושר ✓ אבל הקבלה לא הופקה אוטומטית - חובה לשלוח קבלה ידנית. הסיבה: ${reason}`
         )
       )
     } finally {
@@ -1178,8 +1182,18 @@ function CreditCell({ order, eventName, busy, onRun, onMarkManual }) {
 }
 
 /** The red "send a receipt by hand" warning, with the technical reason one tap away. */
+/** SUMIT stopped API access because the account's billing credit (אובליגו) ran out. */
+const isSumitBillingBlock = (reason) => /ActionsBilling|obligo/i.test(reason ?? '')
+const SUMIT_BILLING_MESSAGE =
+  'SUMIT חסם את הפקת הקבלות: חשבון ה-SUMIT הגיע למסגרת החיוב (אובליגו). ' +
+  'מסדירים את התשלום ב-SUMIT (חיוב / מנוי) ואז לוחצים "נסה שוב". זו לא תקלה באתר.'
+
 function ManualReceiptAlert({ problem, label = 'חובה לשלוח קבלה ידנית (שגיאה בהפקת קבלה)' }) {
   if (!problem) return null
+  if (isSumitBillingBlock(problem)) {
+    label = 'SUMIT חסם - צריך להסדיר תשלום ב-SUMIT'
+    problem = SUMIT_BILLING_MESSAGE
+  }
   return (
     <details className="mt-1.5 max-w-[16rem] text-start">
       <summary
