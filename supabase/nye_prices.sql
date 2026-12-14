@@ -5,8 +5,8 @@
 --  round           tickets   single   group of 4 (per person)
 --  מוקדמות             60       90      340  (85)
 --  כרטיס רגיל          90      100      380  (95)
---  מאוחרות             70      110      ----  (singles only)
---  רגע אחרון     unlimited     130      ----  (singles only, also on the night)
+--  מאוחרות             70      115      ----  (singles only)
+--  רגע אחרון     unlimited     135      ----  (singles only, also on the night)
 --
 --  The last round has no real limit; the table needs a number, so it holds
 --  100000 (OPEN_ENDED_CAPACITY in src/lib/tiers.js).
@@ -21,8 +21,8 @@ insert into public.tiers (sort_order, name, capacity, price_single, price_quad)
 values
   (1, 'מוקדמות',       60,  90::numeric, 340::numeric),
   (2, 'כרטיס רגיל',    90, 100::numeric, 380::numeric),
-  (3, 'מאוחרות',       70, 110::numeric, null::numeric),
-  (4, 'רגע אחרון', 100000, 130::numeric, null::numeric)
+  (3, 'מאוחרות',       70, 115::numeric, null::numeric),
+  (4, 'רגע אחרון', 100000, 135::numeric, null::numeric)
 on conflict (sort_order) do update set
   name         = excluded.name,
   capacity     = excluded.capacity,
