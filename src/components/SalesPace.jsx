@@ -17,8 +17,8 @@ const MAX_DAYS = 31
 // export of that party.
 const PREV_NAME = '23.10'
 const PREV_BY_DAYS_LEFT = [
-  0, 0, 0, 0, 0, 2, 10, 16, 16, 16, 18, 18, 23, 27, 33, 34, 41, 47, 49, 58, 65, 72, 73, 73, 78, 80, 85, 91, 103,
-  119, 149, 159,
+  0, 0, 0, 0, 0, 2, 10, 16, 16, 16, 18, 18, 23, 27, 33, 34, 41, 47, 49, 58, 65, 72, 73, 73, 78, 80, 85, 91, 103, 119,
+  149, 159,
 ]
 const prevAt = (daysLeft) => PREV_BY_DAYS_LEFT[MAX_DAYS - daysLeft]
 
@@ -26,6 +26,41 @@ const prevAt = (daysLeft) => PREV_BY_DAYS_LEFT[MAX_DAYS - daysLeft]
 // party, coral = the previous one, which is also dashed.
 const NOW_COLOR = 'var(--color-brand-sky)'
 const PREV_COLOR = 'var(--color-brand-coral)'
+
+// The forecast needs some 23.10 sales to compare against first.
+const MIN_PREV_FOR_FORECAST = 10
+
+/**
+ * How many tickets NYE ends with, from the 23.10 curve ("pickup" forecasting):
+ * from here to the party NYE sells what 23.10 sold over the same days, times
+ * k. Additive pickup (k = 1) assumes the same late demand as 23.10;
+ * multiplicative (k = NYE/23.10 so far) assumes NYE keeps its lead in the same
+ * proportion, which overshoots when NYE buyers simply buy earlier. The
+ * forecast uses their geometric middle, k = sqrt(ratio); the range runs from
+ * additive (low) to the same distance above. It narrows as the party nears.
+ */
+function forecastFrom(total, daysLeftNow, prevNow) {
+  if (prevNow < MIN_PREV_FOR_FORECAST || daysLeftNow <= 0) return null
+  const ratio = total / prevNow
+  const k = Math.sqrt(ratio)
+  const at = (d, factor) => total + factor * (prevAt(d) - prevNow)
+  const days = []
+  for (let d = Math.floor(daysLeftNow); d >= 0; d--) days.push(d)
+  const points = [daysLeftNow, ...days.filter((d) => d < daysLeftNow)].map((d) => ({
+    d,
+    value: d === daysLeftNow ? total : at(d, k),
+    low: d === daysLeftNow ? total : at(d, 1),
+    high: d === daysLeftNow ? total : at(d, 2 * k - 1),
+  }))
+  const end = points[points.length - 1]
+  return {
+    points,
+    ratio,
+    final: Math.round(end.value),
+    low: Math.round(end.low),
+    high: Math.round(end.high),
+  }
+}
 
 const dayLabel = (daysLeft) =>
   new Date(EVENT_START - daysLeft * DAY).toLocaleDateString('he-IL', {
@@ -55,7 +90,10 @@ export default function SalesPace({ orders, onClose }) {
   const pace = useMemo(() => {
     const sales = orders
       .filter((order) => order.payment_status !== 'cancelled' && !order.is_manual)
-      .map((order) => ({ at: Date.parse(order.created_at), n: Number(order.tickets_count) || 0 }))
+      .map((order) => ({
+        at: Date.parse(order.created_at),
+        n: Number(order.tickets_count) || 0,
+      }))
     const soldBy = (time) => sales.reduce((sum, sale) => (sale.at <= time ? sum + sale.n : sum), 0)
     const daysLeftNow = Math.max(0, (EVENT_START - now) / DAY)
     const total = soldBy(now)
@@ -67,6 +105,7 @@ export default function SalesPace({ orders, onClose }) {
     const prevNow = interpolatePrev(daysLeftNow)
     return {
       points,
+      forecast: forecastFrom(total, daysLeftNow, prevNow),
       total,
       daysLeftNow,
       prevNow,
@@ -109,15 +148,23 @@ export default function SalesPace({ orders, onClose }) {
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           <Stat label="נמכרו עד עכשיו" value={pace.total} />
           <Stat label={`${PREV_NAME} באותה נקודה`} value={Math.round(pace.prevNow)} />
           <Stat label="היום" value={pace.today} />
           <Stat label="7 ימים אחרונים" value={pace.week} hint={`${pace.prevWeek} במסיבה הקודמת`} />
+          {pace.forecast && (
+            <Stat
+              label="תחזית לסיום"
+              value={`כ-${pace.forecast.final}`}
+              hint={`בין ${pace.forecast.low} ל-${pace.forecast.high}`}
+              className="col-span-2 bg-brand-lime/50 sm:col-span-1"
+            />
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Legend />
+          <Legend forecast={!!pace.forecast} />
           <button
             type="button"
             aria-pressed={showTable}
@@ -130,11 +177,23 @@ export default function SalesPace({ orders, onClose }) {
           </button>
         </div>
 
-        {showTable ? <PaceTable points={pace.points} /> : <PaceChart points={pace.points} />}
+        {showTable ? (
+          <PaceTable points={pace.points} forecast={pace.forecast} />
+        ) : (
+          <PaceChart points={pace.points} forecast={pace.forecast} />
+        )}
 
         <p className="text-xs font-bold text-brand-black/50">
           {Math.floor(pace.daysLeftNow)} ימים למסיבה. ב-{PREV_NAME} נמכרו בסך הכול 159 כרטיסים, חצי מהם בשבוע האחרון.
         </p>
+        {pace.forecast && (
+          <p className="text-xs font-bold text-brand-black/50">
+            איך מחושבת התחזית: מעכשיו ועד המסיבה מניחים שנמכור כמו ב-{PREV_NAME} באותם ימים, כפול מקדם. כרגע אנחנו פי{' '}
+            {pace.forecast.ratio.toFixed(1)} מ-{PREV_NAME}, אבל חלק מזה כי קונים לסילבסטר מוקדם יותר, אז המקדם הוא באמצע
+            (שורש: פי {Math.sqrt(pace.forecast.ratio).toFixed(1)}). הקצה התחתון של הטווח = בדיוק כמו {PREV_NAME} מעכשיו.
+            התחזית מתעדכנת עם כל הזמנה ומתחדדת ככל שהמסיבה מתקרבת.
+          </p>
+        )}
       </div>
     </div>
   )
@@ -150,9 +209,9 @@ function interpolatePrev(daysLeft) {
   return prevAt(hi) + (prevAt(lo) - prevAt(hi)) * (hi - d)
 }
 
-function Stat({ label, value, hint }) {
+function Stat({ label, value, hint, className = 'bg-brand-cream' }) {
   return (
-    <div className="rounded-2xl border-2 border-brand-black bg-brand-cream px-3 py-2">
+    <div className={`rounded-2xl border-2 border-brand-black px-3 py-2 ${className}`}>
       <div className="text-[0.7rem] font-extrabold text-brand-black/70">{label}</div>
       <div className="text-2xl font-black">{value}</div>
       {hint && <div className="text-[0.7rem] font-bold text-brand-black/60">{hint}</div>}
@@ -160,7 +219,7 @@ function Stat({ label, value, hint }) {
   )
 }
 
-function Legend() {
+function Legend({ forecast }) {
   return (
     <div className="flex flex-wrap items-center gap-4 text-xs font-extrabold">
       <span className="inline-flex items-center gap-1.5">
@@ -175,6 +234,24 @@ function Legend() {
         </svg>
         המסיבה הקודמת ({PREV_NAME})
       </span>
+      {forecast && (
+        <span className="inline-flex items-center gap-1.5">
+          <svg width="20" height="10" aria-hidden="true">
+            <rect x="0" y="0" width="20" height="10" rx="2" fill={NOW_COLOR} fillOpacity="0.15" />
+            <line
+              x1="1"
+              y1="5"
+              x2="19"
+              y2="5"
+              stroke={NOW_COLOR}
+              strokeWidth="2.5"
+              strokeDasharray="0.1 4"
+              strokeLinecap="round"
+            />
+          </svg>
+          תחזית NYE וטווח
+        </span>
+      )}
     </div>
   )
 }
@@ -182,7 +259,7 @@ function Legend() {
 const HEIGHT = 280
 const PAD = { top: 16, right: 44, bottom: 30, left: 36 }
 
-function PaceChart({ points }) {
+function PaceChart({ points, forecast }) {
   const boxRef = useRef(null)
   const [width, setWidth] = useState(0)
   const [hover, setHover] = useState(null)
@@ -196,14 +273,19 @@ function PaceChart({ points }) {
   }, [])
 
   const last = points[points.length - 1]
-  const { max: yMax, ticks: yTicks } = niceAxis(Math.max(PREV_BY_DAYS_LEFT[MAX_DAYS], last?.value ?? 0))
+  const { max: yMax, ticks: yTicks } = niceAxis(
+    Math.max(PREV_BY_DAYS_LEFT[MAX_DAYS], last?.value ?? 0, forecast?.high ?? 0),
+  )
   const innerW = width - PAD.left - PAD.right
   const innerH = HEIGHT - PAD.top - PAD.bottom
   // Time runs left to right: 31 days before on the left, the party on the right.
   const x = (d) => PAD.left + ((MAX_DAYS - d) / MAX_DAYS) * innerW
   const y = (v) => PAD.top + innerH - (v / yMax) * innerH
   const path = (pts) => pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.d).toFixed(1)},${y(p.value).toFixed(1)}`).join('')
-  const prevPoints = PREV_BY_DAYS_LEFT.map((value, i) => ({ d: MAX_DAYS - i, value }))
+  const prevPoints = PREV_BY_DAYS_LEFT.map((value, i) => ({
+    d: MAX_DAYS - i,
+    value,
+  }))
   const xTicks = width < 480 ? [28, 21, 14, 7, 0] : [31, 28, 21, 14, 7, 0]
 
   const onMove = (event) => {
@@ -213,6 +295,15 @@ function PaceChart({ points }) {
     setHover(Math.min(MAX_DAYS, Math.max(0, d)))
   }
   const hoverNye = hover == null ? null : points.find((p) => p.d === hover && !p.now)
+  const hoverForecast = hover == null || hoverNye ? null : forecast?.points.find((p) => p.d === hover)
+  const band = forecast
+    ? `${forecast.points.map((p, i) => `${i ? 'L' : 'M'}${x(p.d).toFixed(1)},${y(p.high).toFixed(1)}`).join('')}${[
+        ...forecast.points,
+      ]
+        .reverse()
+        .map((p) => `L${x(p.d).toFixed(1)},${y(p.low).toFixed(1)}`)
+        .join('')}Z`
+    : null
 
   if (!width) return <div ref={boxRef} className="w-full" style={{ height: HEIGHT }} />
 
@@ -230,28 +321,79 @@ function PaceChart({ points }) {
         {yTicks.map((tick) => (
           <g key={tick}>
             <line x1={PAD.left} x2={width - PAD.right} y1={y(tick)} y2={y(tick)} stroke="#000" strokeOpacity="0.08" />
-            <text x={PAD.left - 6} y={y(tick)} dy="0.32em" textAnchor="end" className="fill-brand-black/50 text-[10px] font-bold">
+            <text
+              x={PAD.left - 6}
+              y={y(tick)}
+              dy="0.32em"
+              textAnchor="end"
+              className="fill-brand-black/50 text-[10px] font-bold"
+            >
               {tick}
             </text>
           </g>
         ))}
         {xTicks.map((d) => (
-          <text key={d} x={x(d)} y={HEIGHT - 10} textAnchor="middle" direction="rtl" className="fill-brand-black/50 text-[10px] font-bold">
+          <text
+            key={d}
+            x={x(d)}
+            y={HEIGHT - 10}
+            textAnchor="middle"
+            direction="rtl"
+            className="fill-brand-black/50 text-[10px] font-bold"
+          >
             {d === 0 ? 'המסיבה' : `${d} ימים`}
           </text>
         ))}
 
+        {forecast && (
+          <>
+            <path d={band} fill={NOW_COLOR} fillOpacity="0.12" />
+            <path
+              d={path(forecast.points)}
+              fill="none"
+              stroke={NOW_COLOR}
+              strokeWidth="3"
+              strokeDasharray="0.1 6"
+              strokeLinecap="round"
+            />
+          </>
+        )}
         <path d={path(prevPoints)} fill="none" stroke={PREV_COLOR} strokeWidth="2" strokeDasharray="5 4" />
-        <path d={path(points)} fill="none" stroke={NOW_COLOR} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+        <path
+          d={path(points)}
+          fill="none"
+          stroke={NOW_COLOR}
+          strokeWidth="3"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
 
         {/* Direct labels at the line ends. */}
-        <text x={x(0) + 6} y={y(PREV_BY_DAYS_LEFT[MAX_DAYS])} dy="0.32em" className="fill-brand-black text-[11px] font-black">
+        <text
+          x={x(0) + 6}
+          y={y(PREV_BY_DAYS_LEFT[MAX_DAYS])}
+          dy="0.32em"
+          className="fill-brand-black text-[11px] font-black"
+        >
           {PREV_BY_DAYS_LEFT[MAX_DAYS]}
         </text>
+        {forecast && (
+          <>
+            <circle cx={x(0)} cy={y(forecast.final)} r="4" fill="#fff" stroke={NOW_COLOR} strokeWidth="2.5" />
+            <text x={x(0) + 6} y={y(forecast.final)} dy="0.32em" className="fill-brand-black text-[11px] font-black">
+              ~{forecast.final}
+            </text>
+          </>
+        )}
         {last && (
           <>
             <circle cx={x(last.d)} cy={y(last.value)} r="5" fill={NOW_COLOR} stroke="#fff" strokeWidth="2" />
-            <text x={x(last.d)} y={y(last.value) - 12} textAnchor="middle" className="fill-brand-black text-[12px] font-black">
+            <text
+              x={x(last.d)}
+              y={y(last.value) - 12}
+              textAnchor="middle"
+              className="fill-brand-black text-[12px] font-black"
+            >
               {last.value} עכשיו
             </text>
           </>
@@ -260,7 +402,19 @@ function PaceChart({ points }) {
         {hover != null && (
           <g pointerEvents="none">
             <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={PAD.top + innerH} stroke="#000" strokeOpacity="0.35" />
-            {hoverNye && <circle cx={x(hover)} cy={y(hoverNye.value)} r="4" fill={NOW_COLOR} stroke="#fff" strokeWidth="2" />}
+            {hoverNye && (
+              <circle cx={x(hover)} cy={y(hoverNye.value)} r="4" fill={NOW_COLOR} stroke="#fff" strokeWidth="2" />
+            )}
+            {hoverForecast && (
+              <circle
+                cx={x(hover)}
+                cy={y(hoverForecast.value)}
+                r="4"
+                fill="#fff"
+                stroke={NOW_COLOR}
+                strokeWidth="2.5"
+              />
+            )}
             <circle cx={x(hover)} cy={y(prevAt(hover))} r="4" fill={PREV_COLOR} stroke="#fff" strokeWidth="2" />
           </g>
         )}
@@ -276,7 +430,16 @@ function PaceChart({ points }) {
           <div className="mb-0.5 text-brand-black/60">
             {hover === 0 ? 'יום המסיבה' : `${hover} ימים לפני`} · {dayLabel(hover)}
           </div>
-          <TipRow color={NOW_COLOR} value={hoverNye ? hoverNye.value : '—'} label="NYE" />
+          {hoverForecast ? (
+            <TipRow
+              color={NOW_COLOR}
+              value={`כ-${Math.round(hoverForecast.value)}`}
+              label={`תחזית (בין ${Math.round(hoverForecast.low)} ל-${Math.round(hoverForecast.high)})`}
+              dotted
+            />
+          ) : (
+            <TipRow color={NOW_COLOR} value={hoverNye ? hoverNye.value : '—'} label="NYE" />
+          )}
           <TipRow color={PREV_COLOR} value={prevAt(hover)} label={PREV_NAME} dashed />
         </div>
       )}
@@ -284,11 +447,20 @@ function PaceChart({ points }) {
   )
 }
 
-function TipRow({ color, value, label, dashed }) {
+function TipRow({ color, value, label, dashed, dotted }) {
   return (
     <div className="flex items-center gap-1.5">
       <svg width="12" height="4" aria-hidden="true">
-        <line x1="0" y1="2" x2="12" y2="2" stroke={color} strokeWidth="2.5" strokeDasharray={dashed ? '3 2' : undefined} />
+        <line
+          x1="0"
+          y1="2"
+          x2="12"
+          y2="2"
+          stroke={color}
+          strokeWidth="2.5"
+          strokeDasharray={dashed ? '3 2' : dotted ? '0.1 3.5' : undefined}
+          strokeLinecap={dotted ? 'round' : undefined}
+        />
       </svg>
       <strong className="text-sm font-black">{value}</strong>
       <span className="text-brand-black/60">{label}</span>
@@ -296,8 +468,9 @@ function TipRow({ color, value, label, dashed }) {
   )
 }
 
-function PaceTable({ points }) {
+function PaceTable({ points, forecast }) {
   const rows = points.filter((p) => !p.now)
+  const future = forecast ? forecast.points.slice(1) : []
   const last = points[points.length - 1]
   return (
     <div className="max-h-72 overflow-y-auto rounded-2xl border-2 border-brand-black">
@@ -312,6 +485,26 @@ function PaceTable({ points }) {
           </tr>
         </thead>
         <tbody className="font-bold">
+          {future
+            .map((p, i) => ({
+              ...p,
+              added: p.value - forecast.points[i].value,
+            }))
+            .reverse()
+            .map((p) => (
+              <tr key={`f${p.d}`} className="border-b border-brand-black/15 text-brand-black/55">
+                <td className="p-2">{p.d}</td>
+                <td className="p-2">{dayLabel(p.d)}</td>
+                <td className="p-2 font-black">
+                  כ-{Math.round(p.value)}{' '}
+                  <span className="text-[0.65rem] font-bold">
+                    תחזית (בין {Math.round(p.low)} ל-{Math.round(p.high)})
+                  </span>
+                </td>
+                <td className="p-2">+{Math.round(p.added)}</td>
+                <td className="p-2">{prevAt(p.d)}</td>
+              </tr>
+            ))}
           {last?.now && (
             <tr className="border-b border-brand-black/15 bg-brand-lime/40">
               <td className="p-2">עכשיו</td>
