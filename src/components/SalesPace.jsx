@@ -27,6 +27,9 @@ const prevAt = (daysLeft) => PREV_BY_DAYS_LEFT[MAX_DAYS - daysLeft]
 const NOW_COLOR = 'var(--color-brand-sky)'
 const PREV_COLOR = 'var(--color-brand-coral)'
 
+// Tickets the rounds advertise. Only a milestone: the forecast is never capped at it.
+const TARGET = 220
+
 // The forecast needs some 23.10 sales to compare against first.
 const MIN_PREV_FOR_FORECAST = 10
 
@@ -55,6 +58,12 @@ function forecastFrom(total, daysLeftNow, prevNow) {
   const end = points[points.length - 1]
   return {
     points,
+    // Days left when each curve reaches TARGET (null = not before the party).
+    target: {
+      expected: crossing(points, 'value'),
+      earliest: crossing(points, 'high'),
+      latest: crossing(points, 'low'),
+    },
     ratio,
     final: Math.round(end.value),
     low: Math.round(end.low),
@@ -163,6 +172,24 @@ export default function SalesPace({ orders, onClose }) {
           )}
         </div>
 
+        {pace.total >= TARGET ? (
+          <TargetNote>עברנו את ה-{TARGET} כרטיסים 🎉</TargetNote>
+        ) : (
+          pace.forecast && (
+            <TargetNote>
+              {pace.forecast.target.expected == null ? (
+                <>לפי התחזית לא נגיע ל-{TARGET} כרטיסים עד המסיבה.</>
+              ) : (
+                <>
+                  לפי התחזית נגיע ל-{TARGET} כרטיסים בערך ב-<strong>{dayLabel(pace.forecast.target.expected)}</strong>{' '}
+                  (מוקדם: {dayLabel(pace.forecast.target.earliest)}, מאוחר:{' '}
+                  {pace.forecast.target.latest == null ? 'לא לפני המסיבה' : dayLabel(pace.forecast.target.latest)})
+                </>
+              )}
+            </TargetNote>
+          )
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Legend forecast={!!pace.forecast} />
           <button
@@ -199,6 +226,15 @@ export default function SalesPace({ orders, onClose }) {
   )
 }
 
+/** Days left when `key` of the forecast first reaches TARGET, between its day points. */
+function crossing(points, key) {
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1], points[i]]
+    if (b[key] >= TARGET && a[key] < TARGET) return a.d - ((TARGET - a[key]) / (b[key] - a[key])) * (a.d - b.d)
+  }
+  return null
+}
+
 /** The 23.10 count at a fractional number of days left, between its day points. */
 function interpolatePrev(daysLeft) {
   const d = Math.min(MAX_DAYS, Math.max(0, daysLeft))
@@ -207,6 +243,14 @@ function interpolatePrev(daysLeft) {
   if (hi === lo) return prevAt(d)
   // More days left = earlier = fewer sold.
   return prevAt(hi) + (prevAt(lo) - prevAt(hi)) * (hi - d)
+}
+
+function TargetNote({ children }) {
+  return (
+    <p className="rounded-2xl border-2 border-dashed border-brand-black/40 px-3 py-2 text-sm font-bold">
+      🎯 {children}
+    </p>
+  )
 }
 
 function Stat({ label, value, hint, className = 'bg-brand-cream' }) {
@@ -274,7 +318,7 @@ function PaceChart({ points, forecast }) {
 
   const last = points[points.length - 1]
   const { max: yMax, ticks: yTicks } = niceAxis(
-    Math.max(PREV_BY_DAYS_LEFT[MAX_DAYS], last?.value ?? 0, forecast?.high ?? 0),
+    Math.max(PREV_BY_DAYS_LEFT[MAX_DAYS], last?.value ?? 0, forecast?.high ?? 0, TARGET),
   )
   const innerW = width - PAD.left - PAD.right
   const innerH = HEIGHT - PAD.top - PAD.bottom
@@ -367,6 +411,40 @@ function PaceChart({ points, forecast }) {
           strokeLinejoin="round"
           strokeLinecap="round"
         />
+
+        {/* The advertised 220: a milestone line, and where the forecast crosses it. */}
+        <line
+          x1={PAD.left}
+          x2={width - PAD.right}
+          y1={y(TARGET)}
+          y2={y(TARGET)}
+          stroke="#000"
+          strokeOpacity="0.45"
+          strokeDasharray="2 3"
+        />
+        <text x={PAD.left + 4} y={y(TARGET) - 5} className="fill-brand-black/60 text-[10px] font-black">
+          {TARGET}
+        </text>
+        {forecast?.target.expected != null && (
+          <>
+            <circle
+              cx={x(forecast.target.expected)}
+              cy={y(TARGET)}
+              r="4.5"
+              fill="var(--color-brand-lime)"
+              stroke="#000"
+              strokeWidth="1.5"
+            />
+            <text
+              x={x(forecast.target.expected) - 8}
+              y={y(TARGET) - 8}
+              textAnchor="end"
+              className="fill-brand-black text-[11px] font-black"
+            >
+              {dayLabel(forecast.target.expected)}
+            </text>
+          </>
+        )}
 
         {/* Direct labels at the line ends. */}
         <text
