@@ -27,7 +27,7 @@ const prevAt = (daysLeft) => PREV_BY_DAYS_LEFT[MAX_DAYS - daysLeft]
 const NOW_COLOR = 'var(--color-brand-sky)'
 const PREV_COLOR = 'var(--color-brand-coral)'
 
-// Tickets the rounds advertise. Only a milestone: the forecast is never capped at it.
+// The ticket goal. Only a milestone: the forecast is never capped at it.
 const TARGET = 220
 
 // The forecast needs some 23.10 sales to compare against first.

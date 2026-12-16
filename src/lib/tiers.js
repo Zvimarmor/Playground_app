@@ -53,8 +53,8 @@ export function msUntilNextTierChange(tiers, now = Date.now()) {
 export const OPEN_ENDED_CAPACITY = 100000
 
 /**
- * The capped rounds before the open-ended one (60 + 90 + 70). Staff see sales
- * against this number; past it, tickets keep selling at the last price.
+ * The ticket goal staff see sales against. Rounds change by date only now (no
+ * round has a quota), so this is a milestone, not a limit.
  */
 export const ADVERTISED_CAPACITY = 220
 

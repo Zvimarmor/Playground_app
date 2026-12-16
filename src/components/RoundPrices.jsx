@@ -24,17 +24,31 @@ function lastDayOf(tier) {
   return { ...day, motzash: atMidnight && day.weekday === 'Sat' }
 }
 
-/** "עד מוצ״ש 12.12", "עד 24.12", or "בערב עצמו" for the open-ended last round. */
-function untilLabel(tier) {
-  if (!tier.ends_at) return 'בערב עצמו'
+/**
+ * "עד מוצ״ש 12.12", "עד 24.12", "עד 30.12 ב-20:00" (a round ending mid-day),
+ * or, for the open-ended last round, when it starts: "מ-30.12 ב-20:00 ועד
+ * הערב עצמו" (or "בערב עצמו" if the round before has no date).
+ */
+function untilLabel(tier, previous) {
+  if (!tier.ends_at) {
+    if (!previous?.ends_at) return 'בערב עצמו'
+    const from = partsOf(Date.parse(previous.ends_at))
+    return from.time === '00:00' ? `מ-${from.date} ועד הערב עצמו` : `מ-${from.date} ב-${from.time} ועד הערב עצמו`
+  }
   const day = lastDayOf(tier)
-  return day.motzash ? `עד מוצ״ש ${day.date}` : `עד ${day.date}`
+  if (day.motzash) return `עד מוצ״ש ${day.date}`
+  return partsOf(Date.parse(tier.ends_at)).time === '00:00'
+    ? `עד ${day.date}`
+    : `עד ${day.date} ב-${day.time}`
 }
 
-/** "המחיר עולה במוצ״ש 12.12" / "המחיר עולה אחרי 24.12". */
+/** "המחיר עולה במוצ״ש 12.12" / "המחיר עולה אחרי 24.12" / "המחיר עולה ב-30.12 ב-20:00". */
 function riseLabel(tier) {
   const day = lastDayOf(tier)
-  return day.motzash ? `המחיר עולה במוצ״ש ${day.date}` : `המחיר עולה אחרי ${day.date}`
+  if (day.motzash) return `המחיר עולה במוצ״ש ${day.date}`
+  return partsOf(Date.parse(tier.ends_at)).time === '00:00'
+    ? `המחיר עולה אחרי ${day.date}`
+    : `המחיר עולה ב-${day.date} ב-${day.time}`
 }
 
 /**
@@ -86,7 +100,7 @@ export default function PriceStairs({ tiers, activeTier, now = Date.now() }) {
                   )}
                 </div>
                 <div className={`text-xs font-bold ${past ? '' : 'text-brand-black/60'}`}>
-                  {past ? 'נגמר' : untilLabel(tier)}
+                  {past ? 'נגמר' : untilLabel(tier, sorted[i - 1])}
                 </div>
               </div>
               <div className={`shrink-0 text-end leading-tight tabular-nums ${past ? 'line-through' : ''}`}>

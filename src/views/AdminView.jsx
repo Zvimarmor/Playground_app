@@ -320,7 +320,17 @@ function Dashboard({ pin, onLock, onPinError }) {
               !activeTier
                 ? 'הזמנות ציבוריות פעילות · כל הכרטיסים נמכרו'
                 : activeTier.capacity >= OPEN_ENDED_CAPACITY
-                  ? `הזמנות ציבוריות פעילות · ${activeTier.name}: ללא הגבלה`
+                  ? `הזמנות ציבוריות פעילות · ${activeTier.name}${
+                      activeTier.ends_at
+                        ? ` עד ${new Date(activeTier.ends_at).toLocaleString('he-IL', {
+                            timeZone: 'Asia/Jerusalem',
+                            day: 'numeric',
+                            month: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}`
+                        : ''
+                    }`
                   : `הזמנות ציבוריות פעילות · עוד ${remainingInTier} ב${activeTier.name}`
             }
           />
