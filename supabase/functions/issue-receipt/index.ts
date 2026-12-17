@@ -40,7 +40,9 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 const SUMIT_API = 'https://api.sumit.co.il'
 const RECEIPT = 2 // SUMIT Accounting_Typed_DocumentType.Receipt
 const CREDIT_RECEIPT = 7 // SUMIT Accounting_Typed_DocumentType.CreditReceipt
-const PAYMENT_DIGITAL = 6 // SUMIT Accounting_Typed_DocumentPaymentType.Digital
+const PAYMENT_CASH = 2 // SUMIT Accounting_Typed_DocumentPaymentType.Cash
+const PAYMENT_BANK_TRANSFER = 3 // .BankTransfer
+const PAYMENT_DIGITAL = 6 // .Digital
 const HEBREW = 0
 const TIMEOUT_MS = 30_000
 
@@ -68,6 +70,8 @@ type Order = {
   ticket_type: 'single' | 'quad'
   tickets_count: number
   total_amount: number
+  // How a "שולם ידנית" order was paid; null on public orders (PayBox).
+  payment_method: 'paybox' | 'bit' | 'cash' | 'transfer' | null
 }
 
 type Receipt = {
@@ -196,14 +200,22 @@ async function createReceipt(order: Order, eventName: string): Promise<SumitDocu
         ? { EmailAddress: order.buyer_email, Original: true, SendAsPaymentRequest: false }
         : null,
     },
-    Payments: [
-      {
-        Amount: amount,
-        Type: PAYMENT_DIGITAL,
-        Details_Digital: { Type: 'PayBox', Description: 'תשלום באפליקציית PayBox' },
-      },
-    ],
+    Payments: [{ Amount: amount, ...paymentLine(order.payment_method) }],
   })
+}
+
+/** The receipt's payment line: PayBox for site orders, else how it was paid by hand. */
+function paymentLine(method: Order['payment_method']) {
+  switch (method) {
+    case 'cash':
+      return { Type: PAYMENT_CASH, Details_Cash: {} }
+    case 'transfer':
+      return { Type: PAYMENT_BANK_TRANSFER, Details_BankTransfer: {} }
+    case 'bit':
+      return { Type: PAYMENT_DIGITAL, Details_Digital: { Type: 'Bit', Description: 'תשלום בביט' } }
+    default:
+      return { Type: PAYMENT_DIGITAL, Details_Digital: { Type: 'PayBox', Description: 'תשלום באפליקציית PayBox' } }
+  }
 }
 
 /** A receipt already made for this order, from an attempt whose outcome was lost. */

@@ -6,11 +6,12 @@ import {
   CheckCircle2, Receipt, Send, Ticket, TriangleAlert, Undo2, UserPlus, Users, XCircle,
 } from 'lucide-react'
 import {
-  createOrder, fetchConfig, fetchOrdersWithTickets, fetchTiers, issueReceipt, recordCreditFailure, recordReceiptFailure,
+  createOrder, createPaidOrder, fetchConfig, fetchOrdersWithTickets, fetchTiers, issueReceipt, recordCreditFailure, recordReceiptFailure,
   setCreditManual, setOrderStatus, setReceiptManual, subscribeToChanges,
 } from '../lib/api'
 import {
-  STATUS_LABELS, TICKET_TYPE_LIST, TICKET_TYPES, formatDateTime, formatMoney, formatMoneyPrecise, isValidPhone, localPhone, whatsappUrl,
+  STATUS_LABELS, TICKET_TYPE_LIST, TICKET_TYPES, formatDateTime, formatMoney, formatMoneyPrecise, isValidEmail, isValidIsraeliId,
+  isValidPhone, localPhone, whatsappUrl,
 } from '../lib/format'
 import { ADVERTISED_CAPACITY, OPEN_ENDED_CAPACITY, resolveActiveTier, soldByTierFromOrders } from '../lib/tiers'
 import { downloadCsv } from '../lib/csv'
@@ -238,7 +239,9 @@ function Dashboard({ pin, onLock, onPinError }) {
           ticket.is_checked_in ? 'כן' : 'לא',
           ticket.is_checked_in ? formatDateTime(ticket.checked_in_at) : '',
           Number(order.total_amount) / (order.tickets_count || 1),
-          order.is_manual ? 'הלפר / ידני' : TICKET_TYPES[order.ticket_type]?.label ?? order.ticket_type,
+          order.is_manual
+            ? 'הלפר'
+            : `${TICKET_TYPES[order.ticket_type]?.label ?? order.ticket_type}${isPaidManually(order) ? ' (שולם ידנית)' : ''}`,
           STATUS_LABELS[order.payment_status],
           order.buyer_name,
           order.buyer_id_number ?? '',
@@ -337,7 +340,7 @@ function Dashboard({ pin, onLock, onPinError }) {
           <Metric
             tone="white"
             icon={HardHat}
-            label="כרטיסי הלפר / ידני"
+            label="כרטיסי הלפר"
             value={metrics.manual}
             hint={`לא נספרים ב-${ADVERTISED_CAPACITY}`}
           />
@@ -346,7 +349,7 @@ function Dashboard({ pin, onLock, onPinError }) {
             icon={Users}
             label="סה״כ מוזמנים ברחבה"
             value={metrics.total}
-            hint={`${metrics.sold} ציבוריים + ${metrics.manual} הלפרים`}
+            hint={`${metrics.sold} משלמים + ${metrics.manual} הלפרים`}
           />
           <Metric
             tone="yellow"
@@ -378,7 +381,7 @@ function Dashboard({ pin, onLock, onPinError }) {
           onCancel={setCancelTarget}
         />
 
-        <ManualEntry pin={pin} onCreated={load} onPinError={onPinError} />
+        <ManualEntry pin={pin} onCreated={load} onReceipt={runReceipt} onPinError={onPinError} />
 
         <AllOrders
           orders={data.orders}
@@ -524,8 +527,24 @@ function PendingApprovals({ orders, busyOrderId, onApprove, onCancel }) {
   )
 }
 
-/** Staff / helper tickets: free, already paid, and outside the public capacity. */
-function ManualEntry({ pin, onCreated, onPinError }) {
+/** How a "שולם ידנית" order was paid, as /admin shows it. */
+const PAYMENT_METHODS = { paybox: 'PayBox', bit: 'ביט', cash: 'מזומן', transfer: 'העברה בנקאית' }
+
+/** Added from /admin and paid outside the site: counted, with money and a receipt. */
+const isPaidManually = (order) => order.source === 'manual' && !order.is_manual
+
+/**
+ * Adding someone by hand, as one of two kinds:
+ *  - הלפר: free, not counted in the 220, no receipt.
+ *  - שולם ידנית: paid outside the site - counted, its amount counts, and a
+ *    receipt is issued (emailed if there is an address).
+ */
+function ManualEntry({ pin, onCreated, onReceipt, onPinError }) {
+  const [kind, setKind] = useState('helper')
+  const [amount, setAmount] = useState('')
+  const [method, setMethod] = useState('')
+  const [email, setEmail] = useState('')
+  const [idNumber, setIdNumber] = useState('')
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [guests, setGuests] = useState(['', '', ''])
@@ -549,11 +568,34 @@ function ManualEntry({ pin, onCreated, onPinError }) {
     if (phones.some((guestPhone) => guestPhone && !isValidPhone(guestPhone))) {
       return setError('מספר טלפון של משתתף אינו תקין')
     }
+    const paid = kind === 'paid'
+    const sum = Number(amount)
+    if (paid) {
+      if (!(sum > 0)) return setError('נא למלא את הסכום ששולם')
+      if (!method) return setError('נא לבחור איך שולם')
+      if (email.trim() && !isValidEmail(email)) return setError('כתובת האימייל אינה תקינה')
+      if (idNumber.trim() && !isValidIsraeliId(idNumber)) return setError('מספר תעודת הזהות אינו תקין - בדקו את הספרות')
+    }
 
     setBusy(true)
     try {
-      await createOrder({ buyerName: name, buyerPhone: phone, ticketType, guestNames, guestPhones: phones, pin })
-      setDone(extraGuests > 0 ? `${name} ועוד ${extraGuests} נוספו לרשימה` : `${name} נוסף/ה לרשימה`)
+      const who = extraGuests > 0 ? `${name} ועוד ${extraGuests} נוספו לרשימה` : `${name} נוסף/ה לרשימה`
+      if (paid) {
+        const order = await createPaidOrder({
+          buyerName: name, buyerPhone: phone, ticketType, guestNames, guestPhones: phones,
+          amount: sum, paymentMethod: method, buyerEmail: email.trim(), buyerIdNumber: idNumber.trim(), pin,
+        })
+        setDone(`${who} (שולם ${formatMoney(sum)}). ${email.trim() ? 'הקבלה נשלחת למייל.' : 'הקבלה מופקת (אין מייל - אפשר לשלוח אותה בוואטסאפ מהרשימה).'}`)
+        setAmount('')
+        setMethod('')
+        setEmail('')
+        setIdNumber('')
+        // Never throws; a failure shows on the order with its retry button.
+        await onReceipt(order.id)
+      } else {
+        await createOrder({ buyerName: name, buyerPhone: phone, ticketType, guestNames, guestPhones: phones, pin })
+        setDone(who)
+      }
       setName('')
       setPhone('')
       setGuests(['', '', ''])
@@ -569,9 +611,32 @@ function ManualEntry({ pin, onCreated, onPinError }) {
 
   return (
     <section className="space-y-3">
-      <SectionTitle>כרטיסי צוות / הלפר (לא נספרים ב-{ADVERTISED_CAPACITY})</SectionTitle>
+      <SectionTitle>הוספה ידנית: הלפר או שולם ידנית</SectionTitle>
       <Card>
         <form onSubmit={submit} className="space-y-4">
+          <Field label="מה זה?">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {[
+                { key: 'helper', title: 'הלפר', hint: `לא שילם · לא נספר ב-${ADVERTISED_CAPACITY} · בלי קבלה` },
+                { key: 'paid', title: 'שולם ידנית', hint: `נספר ב-${ADVERTISED_CAPACITY} · הכסף נספר · יוצאת קבלה` },
+              ].map((option) => (
+                <button
+                  key={option.key}
+                  type="button"
+                  aria-pressed={kind === option.key}
+                  onClick={() => setKind(option.key)}
+                  className={`rounded-2xl border-2 border-brand-black px-4 py-2.5 text-start shadow-brutal-xs transition-all
+                    active:translate-x-[2px] active:translate-y-[2px] ${
+                      kind === option.key ? (option.key === 'paid' ? 'bg-brand-lime' : 'bg-brand-yellow') : 'bg-brand-white'
+                    }`}
+                >
+                  <div className="text-sm font-black">{option.title}</div>
+                  <div className="text-xs font-bold text-brand-black/60">{option.hint}</div>
+                </button>
+              ))}
+            </div>
+          </Field>
+
           <ContactPicker
             onPick={({ name: pickedName, phone: pickedPhone }) => {
               if (pickedName) setName(pickedName)
@@ -650,9 +715,65 @@ function ManualEntry({ pin, onCreated, onPinError }) {
             </div>
           )}
 
+          {kind === 'paid' && (
+            <div className="space-y-4 rounded-2xl border-2 border-dashed border-brand-black/40 p-3">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="כמה שולם (₪, סך הכול)">
+                  <input
+                    className={inputClass}
+                    type="number"
+                    inputMode="decimal"
+                    min="1"
+                    step="any"
+                    value={amount}
+                    onChange={(event) => setAmount(event.target.value)}
+                    placeholder="100"
+                  />
+                </Field>
+                <Field label="איך שולם">
+                  <div className="flex flex-wrap gap-2">
+                    {Object.entries(PAYMENT_METHODS).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={method === key}
+                        onClick={() => setMethod(key)}
+                        className={`rounded-xl border-2 border-brand-black px-3 py-2 text-sm font-extrabold shadow-brutal-xs ${
+                          method === key ? 'bg-brand-yellow' : 'bg-brand-white'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </Field>
+                <Field label="אימייל לקבלה (מומלץ)">
+                  <input
+                    className={inputClass}
+                    type="email"
+                    dir="ltr"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="name@example.com"
+                  />
+                </Field>
+                <Field label="ת״ז לקבלה (לא חובה)">
+                  <input
+                    className={inputClass}
+                    inputMode="numeric"
+                    dir="ltr"
+                    value={idNumber}
+                    onChange={(event) => setIdNumber(event.target.value)}
+                  />
+                </Field>
+              </div>
+            </div>
+          )}
+
           <p className="text-xs font-bold text-brand-black/60">
-            ייווצרו {TICKET_TYPES[ticketType].count} כרטיסי הלפר ללא עלות, בסטטוס "שולם". הם יופיעו ברשימת
-            הכניסה ולא ייספרו במכסת הכרטיסים הציבורית.
+            {kind === 'paid'
+              ? `ייווצרו ${TICKET_TYPES[ticketType].count} כרטיסים בסטטוס "שולם". הם ייספרו ב-${ADVERTISED_CAPACITY}, הסכום ייכנס להכנסות, ותופק קבלה ב-SUMIT.`
+              : `ייווצרו ${TICKET_TYPES[ticketType].count} כרטיסי הלפר ללא עלות, בסטטוס "שולם". הם יופיעו ברשימת הכניסה ולא ייספרו ב-${ADVERTISED_CAPACITY}.`}
           </p>
 
           <ErrorBanner error={error} onDismiss={() => setError(null)} />
@@ -778,7 +899,12 @@ function AllOrders({
                     )}
                     {order.is_manual && (
                       <Badge tone="black" className="ms-2 whitespace-nowrap px-2 py-0.5">
-                        הלפר / ידני
+                        הלפר
+                      </Badge>
+                    )}
+                    {isPaidManually(order) && (
+                      <Badge tone="yellow" className="ms-2 whitespace-nowrap px-2 py-0.5">
+                        שולם ידנית{PAYMENT_METHODS[order.payment_method] ? ` · ${PAYMENT_METHODS[order.payment_method]}` : ''}
                       </Badge>
                     )}
                     <ManualReceiptAlert

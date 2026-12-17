@@ -53,6 +53,32 @@ export const setCheckIn = async (pin, ticketId, checkedIn) =>
   )
 
 /**
+ * "שולם ידנית" from /admin: someone who paid outside the site. Counted like a
+ * public order (in the 220 and the money) and gets a receipt; `amount` is any
+ * sum they paid, `paymentMethod` one of paybox / bit / cash / transfer. Email
+ * and ID number are optional here.
+ */
+export async function createPaidOrder({
+  buyerName, buyerPhone, buyerIdNumber, buyerEmail, ticketType, guestNames = [], guestPhones = [], amount, paymentMethod, pin,
+}) {
+  const { order } = unwrap(
+    await supabase.rpc('admin_create_paid_order', {
+      p_pin: pin,
+      p_buyer_name: buyerName,
+      p_buyer_phone: buyerPhone,
+      p_ticket_type: ticketType,
+      p_guest_names: guestNames,
+      p_guest_phones: guestPhones,
+      p_amount: amount,
+      p_payment_method: paymentMethod,
+      p_buyer_id_number: buyerIdNumber || null,
+      p_buyer_email: buyerEmail || null,
+    })
+  )
+  return order
+}
+
+/**
  * Creates an order plus one ticket row per attendee (the buyer first, then
  * `guestNames`). `guestPhones` lines up with `guestNames`; a blank entry gives
  * that guest the buyer's phone. The database picks the tier and the price under a row lock,
