@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  CalendarClock, Camera, CheckCircle2, ChevronLeft, DoorOpen, ExternalLink, Lock, MessageCircle, ShieldCheck, Ticket, User,
+  CalendarClock, Camera, CheckCircle2, ChevronLeft, DoorOpen, ExternalLink, Lock, MessageCircle, PauseCircle, ShieldCheck, Ticket,
+  User,
   Users, X,
 } from 'lucide-react'
-import { fetchConfig, fetchTierSales, fetchTiers, createOrder } from '../lib/api'
+import { fetchConfig, fetchSoldCount, fetchTierSales, fetchTiers, createOrder } from '../lib/api'
 import {
   GROUP_SOLD_OUT_NOTE, TICKET_TYPE_LIST, TICKET_TYPES, formatDateTime, formatMoney, isValidEmail, isValidIsraeliId,
   isValidPhone,
@@ -173,7 +174,7 @@ function FindPhotosLink() {
 }
 
 function TicketSales() {
-  const [state, setState] = useState({ loading: true, error: null, config: null, tiers: [], sold: {} })
+  const [state, setState] = useState({ loading: true, error: null, config: null, tiers: [], sold: {}, soldTotal: 0 })
   const [ticketType, setTicketType] = useState('single')
   const [buyerName, setBuyerName] = useState('')
   const [buyerPhone, setBuyerPhone] = useState('')
@@ -185,11 +186,18 @@ function TicketSales() {
   const [formError, setFormError] = useState(null)
   const [confirmation, setConfirmation] = useState(null)
 
+  // Sold per round (for the price) and in all (for the cap), after an order or
+  // a failed one, so the page shows what the next order will actually get.
+  const refreshCounts = () =>
+    Promise.all([fetchTierSales(), fetchSoldCount()])
+      .then(([sold, soldTotal]) => setState((prev) => ({ ...prev, sold, soldTotal })))
+      .catch(() => {})
+
   useEffect(() => {
     let cancelled = false
-    Promise.all([fetchConfig(), fetchTiers(), fetchTierSales()])
-      .then(([config, tiers, sold]) => {
-        if (!cancelled) setState({ loading: false, error: null, config, tiers, sold })
+    Promise.all([fetchConfig(), fetchTiers(), fetchTierSales(), fetchSoldCount()])
+      .then(([config, tiers, sold, soldTotal]) => {
+        if (!cancelled) setState({ loading: false, error: null, config, tiers, sold, soldTotal })
       })
       .catch((error) => {
         if (!cancelled) setState((prev) => ({ ...prev, loading: false, error }))
@@ -211,9 +219,7 @@ function TicketSales() {
     setGuests(['', '', ''])
     setGuestPhones(['', '', ''])
     window.scrollTo(0, 0)
-    fetchTierSales()
-      .then((latest) => setState((prev) => ({ ...prev, sold: latest })))
-      .catch(() => {})
+    refreshCounts()
   }
 
   // A round can end by date while the page is open: re-render at that moment
@@ -224,21 +230,22 @@ function TicketSales() {
     if (ms === null || ms > 2 ** 31 - 1) return undefined
     const timer = setTimeout(() => {
       setNow(Date.now())
-      fetchTierSales()
-        .then((latest) => setState((prev) => ({ ...prev, sold: latest })))
-        .catch(() => {})
+      refreshCounts()
     }, ms + 1000)
     return () => clearTimeout(timer)
   }, [state.tiers, now])
 
-  const { config, tiers, sold, loading, error } = state
+  const { config, tiers, sold, soldTotal, loading, error } = state
+  // Tickets left before sales pause (events_config.sales_cap); null = no cap.
+  const capLeft = config?.sales_cap == null ? null : Math.max(0, config.sales_cap - soldTotal)
   const { tier } = useMemo(
     () => resolveActiveTier(tiers, sold, now),
     [tiers, sold, now]
   )
   // The last round sells singles only, so a stale "quad" selection falls back
   // to a single rather than rendering a price the tier does not offer.
-  const selectedType = isTypeAvailable(tier, ticketType) ? ticketType : 'single'
+  const typeOpen = (type) => isTypeAvailable(tier, type) && (capLeft === null || TICKET_TYPES[type].count <= capLeft)
+  const selectedType = typeOpen(ticketType) ? ticketType : 'single'
 
   if (loading) return <FullPageSpinner />
   if (error) {
@@ -275,6 +282,8 @@ function TicketSales() {
       </Notice>
     )
   }
+  // The cap is reached: sales paused until it is raised or removed.
+  if (capLeft === 0) return <SalesPaused />
   // No active round means every public seat across all tiers is taken.
   if (!tier) return <SoldOut />
 
@@ -311,9 +320,7 @@ function TicketSales() {
       setFormError(err.message)
       // Most failures mean the page is stale (tier moved on, seats ran out),
       // so bring the round and price shown here up to date.
-      fetchTierSales()
-        .then((latest) => setState((prev) => ({ ...prev, sold: latest })))
-        .catch(() => {})
+      refreshCounts()
     } finally {
       setSubmitting(false)
     }
@@ -336,7 +343,8 @@ function TicketSales() {
               option={option}
               pricing={priceFor(tier, option.key)}
               selected={option.key === selectedType}
-              disabled={!isTypeAvailable(tier, option.key)}
+              disabled={!typeOpen(option.key)}
+              disabledNote={isTypeAvailable(tier, option.key) ? `נשארו רק ${capLeft} כרטיסים - אפשר לקנות כרטיס יחיד` : undefined}
               onSelect={() => setTicketType(option.key)}
             />
           ))}
@@ -454,6 +462,65 @@ function TicketSales() {
   )
 }
 
+/**
+ * Shown instead of the order form once the sales cap is reached: sales are
+ * paused, not over. One clear action - a WhatsApp message to the team, typed in
+ * for them - so they hear first if more tickets open.
+ */
+function SalesPaused() {
+  const href = `https://wa.me/${EVENT.contactPhone}?text=${encodeURIComponent(EVENT.pausedMessage)}`
+  return (
+    <Sky>
+      <main className="mx-auto max-w-lg space-y-5 p-4 pb-16 sm:p-6">
+        <div className="pt-2">
+          <EventHeader />
+        </div>
+
+        <section
+          aria-labelledby="paused-title"
+          className="space-y-4 rounded-3xl border-[3px] border-brand-black bg-brand-yellow p-6 text-center shadow-brutal"
+        >
+          <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border-2 border-brand-black bg-brand-white shadow-brutal-xs">
+            <PauseCircle className="h-8 w-8" aria-hidden="true" />
+          </div>
+          <h2 id="paused-title" className="text-2xl font-black leading-tight sm:text-3xl">
+            מכירת הכרטיסים נעצרה כרגע
+          </h2>
+          <p className="text-base font-bold leading-relaxed">
+            כל הכרטיסים שפתחנו למכירה נחטפו. אנחנו בודקים עכשיו אם אפשר להכניס עוד אנשים, ואם כן - המכירה תיפתח שוב.
+          </p>
+          <p className="text-base font-bold leading-relaxed">
+            רוצים כרטיס? שלחו לנו הודעה בוואטסאפ, ונעדכן אתכם ברגע שהמכירה חוזרת.
+          </p>
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex w-full items-center justify-center gap-3 rounded-2xl border-[3px] border-brand-black bg-brand-whatsapp px-5 py-4
+              text-lg font-black text-brand-black shadow-brutal transition-all hover:bg-brand-lime
+              focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-brand-black
+              active:translate-x-[2px] active:translate-y-[2px] active:shadow-brutal-xs"
+          >
+            <MessageCircle className="h-6 w-6 shrink-0" aria-hidden="true" />
+            שלחו לנו הודעה בוואטסאפ
+            <span className="sr-only">(נפתח בוואטסאפ, עם הודעה מוכנה)</span>
+          </a>
+          <p className="text-sm font-bold text-brand-black/70">
+            ההודעה כבר כתובה, רק לשלוח. או בטלפון:{' '}
+            <a href={`tel:+${EVENT.contactPhone}`} dir="ltr" className="whitespace-nowrap underline decoration-2 underline-offset-4">
+              {EVENT.contactPhoneLabel}
+            </a>
+          </p>
+        </section>
+
+        <WhatsAppLink>להצטרפות לקבוצת הוואטסאפ של הפלייגראונד 💬</WhatsAppLink>
+
+        <StaffFooter />
+      </main>
+    </Sky>
+  )
+}
+
 /** Shown instead of the order form once all public tickets are sold. */
 function SoldOut() {
   return (
@@ -480,7 +547,7 @@ function SoldOut() {
   )
 }
 
-function TicketOption({ option, pricing, selected, disabled, onSelect }) {
+function TicketOption({ option, pricing, selected, disabled, disabledNote = GROUP_SOLD_OUT_NOTE, onSelect }) {
   const isGroup = option.count > 1
   return (
     <button
@@ -508,7 +575,7 @@ function TicketOption({ option, pricing, selected, disabled, onSelect }) {
           {disabled ? (
             <div className="mt-2 inline-flex items-center gap-1.5 rounded-xl border-2 border-brand-black bg-brand-coral px-3 py-1 text-xs font-extrabold text-brand-white">
               <Lock className="h-3.5 w-3.5" />
-              {GROUP_SOLD_OUT_NOTE}
+              {disabledNote}
             </div>
           ) : (
             <>

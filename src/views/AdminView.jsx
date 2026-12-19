@@ -318,9 +318,11 @@ function Dashboard({ pin, onLock, onPinError }) {
             tone="lime"
             icon={Ticket}
             label="כרטיסים שנמכרו"
-            value={<span dir="ltr">{metrics.sold} / {ADVERTISED_CAPACITY}</span>}
+            value={<span dir="ltr">{metrics.sold} / {data.config?.sales_cap ?? ADVERTISED_CAPACITY}</span>}
             hint={
-              !activeTier
+              data.config?.sales_cap != null && metrics.sold >= data.config.sales_cap
+                ? `הגענו ל-${data.config.sales_cap}: המכירה באתר עצורה (אפשר עדיין להוסיף ידנית)`
+                : !activeTier
                 ? 'הזמנות ציבוריות פעילות · כל הכרטיסים נמכרו'
                 : activeTier.capacity >= OPEN_ENDED_CAPACITY
                   ? `הזמנות ציבוריות פעילות · ${activeTier.name}${

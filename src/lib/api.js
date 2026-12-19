@@ -30,6 +30,12 @@ export const fetchTierSales = async () => {
   return Object.fromEntries(rows.map((row) => [row.tier_name, row.sold]))
 }
 
+/**
+ * Tickets that count toward the sales cap: site orders and "שולם ידנית" (not
+ * helpers, not cancelled). A number only.
+ */
+export const fetchSoldCount = async () => unwrap(await supabase.rpc('sold_count'))
+
 export const verifyPin = async (pin) => unwrap(await supabase.rpc('verify_pin', { p_pin: pin })) // 'admin' | 'helper' | null
 
 /*
