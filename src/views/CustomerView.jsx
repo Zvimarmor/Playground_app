@@ -487,10 +487,11 @@ function SalesPaused() {
             מכירת הכרטיסים נעצרה כרגע
           </h2>
           <p className="text-base font-bold leading-relaxed">
-            כל הכרטיסים שפתחנו למכירה נחטפו. אנחנו בודקים עכשיו אם אפשר להכניס עוד אנשים, ואם כן - המכירה תיפתח שוב.
+            כל הכרטיסים שפתחנו למכירה נחטפו <Emoji>🔥</Emoji> אנחנו בודקים עכשיו אם אפשר להכניס עוד אנשים, ואם כן - המכירה
+            תיפתח שוב <Emoji>🤞</Emoji>
           </p>
           <p className="text-base font-bold leading-relaxed">
-            רוצים כרטיס? שלחו לנו הודעה בוואטסאפ, ונעדכן אתכם ברגע שהמכירה חוזרת.
+            רוצים כרטיס? <Emoji>🎟️</Emoji> שלחו לנו הודעה בוואטסאפ, ונעדכן אתכם ברגע שהמכירה חוזרת <Emoji>💛</Emoji>
           </p>
           <a
             href={href}
@@ -514,6 +515,9 @@ function SalesPaused() {
     </Sky>
   )
 }
+
+/** A decorative emoji, skipped by screen readers so the sentence reads cleanly. */
+const Emoji = ({ children }) => <span aria-hidden="true">{children}</span>
 
 /** Shown instead of the order form once all public tickets are sold. */
 function SoldOut() {
