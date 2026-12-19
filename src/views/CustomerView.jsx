@@ -505,12 +505,6 @@ function SalesPaused() {
             שלחו לנו הודעה בוואטסאפ
             <span className="sr-only">(נפתח בוואטסאפ, עם הודעה מוכנה)</span>
           </a>
-          <p className="text-sm font-bold text-brand-black/70">
-            ההודעה כבר כתובה, רק לשלוח. או בטלפון:{' '}
-            <a href={`tel:+${EVENT.contactPhone}`} dir="ltr" className="whitespace-nowrap underline decoration-2 underline-offset-4">
-              {EVENT.contactPhoneLabel}
-            </a>
-          </p>
         </section>
 
         <WhatsAppLink>להצטרפות לקבוצת הוואטסאפ של הפלייגראונד 💬</WhatsAppLink>
