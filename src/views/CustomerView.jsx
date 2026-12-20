@@ -570,7 +570,7 @@ function WaitlistForm() {
     setBusy(true)
     try {
       const result = await joinWaitlist({ name: name.trim(), phone: phone.trim(), tickets })
-      const next = { name: name.trim(), phone: phone.trim(), tickets: result.tickets, position: result.position }
+      const next = { name: name.trim(), phone: phone.trim(), tickets: result.tickets }
       localStorage.setItem(WAITLIST_KEY, JSON.stringify(next))
       setEntry({ ...next, updated: result.updated })
       setEditing(false)
@@ -593,11 +593,12 @@ function WaitlistForm() {
           🎉
         </div>
         <h2 id="waitlist-done-title" className="text-2xl font-black leading-tight">
-          {entry.updated ? 'עודכן! המקום שלכם נשמר' : 'יש! אתם ברשימת ההמתנה'}
+          {entry.updated ? 'עודכן!' : 'יש! אתם ברשימת ההמתנה'}
         </h2>
         <p className="text-base font-bold leading-relaxed">
-          {entry.name.split(' ')[0]}, שמרנו לכם את המקום ה-<strong className="text-xl font-black">{entry.position}</strong>{' '}
-          בתור, עם {entry.tickets === 1 ? 'כרטיס אחד' : `${entry.tickets} כרטיסים`} <Emoji>🎟️</Emoji>
+          {entry.name.split(' ')[0]}, שמרנו לכם{' '}
+          <strong className="font-black">{entry.tickets === 1 ? 'כרטיס אחד' : `${entry.tickets} כרטיסים`}</strong> ברשימת
+          ההמתנה <Emoji>🎟️</Emoji>
         </p>
         <p className="text-base font-bold leading-relaxed">
           ברגע שיתפנו כרטיסים נחזור אליכם לפי הסדר - שימו עין על הטלפון <Emoji>📱✨</Emoji>
