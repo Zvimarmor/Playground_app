@@ -189,8 +189,8 @@ function TicketSales() {
   // Sold per round (for the price) and in all (for the cap), after an order or
   // a failed one, so the page shows what the next order will actually get.
   const refreshCounts = () =>
-    Promise.all([fetchTierSales(), fetchSoldCount()])
-      .then(([sold, soldTotal]) => setState((prev) => ({ ...prev, sold, soldTotal })))
+    Promise.all([fetchTierSales(), fetchSoldCount(), fetchConfig()])
+      .then(([sold, soldTotal, config]) => setState((prev) => ({ ...prev, sold, soldTotal, config: config ?? prev.config })))
       .catch(() => {})
 
   useEffect(() => {
@@ -282,8 +282,8 @@ function TicketSales() {
       </Notice>
     )
   }
-  // The cap is reached: sales paused until it is raised or removed.
-  if (capLeft === 0) return <SalesPaused />
+  // Paused by hand (sales_paused), or the cap is reached: the waitlist instead.
+  if (config.sales_paused || capLeft === 0) return <SalesPaused />
   // No active round means every public seat across all tiers is taken.
   if (!tier) return <SoldOut />
 

@@ -327,7 +327,9 @@ function Dashboard({ pin, onLock, onPinError }) {
             label="כרטיסים שנמכרו"
             value={<span dir="ltr">{metrics.sold} / {data.config?.sales_cap ?? ADVERTISED_CAPACITY}</span>}
             hint={
-              data.config?.sales_cap != null && metrics.sold >= data.config.sales_cap
+              data.config?.sales_paused
+                ? 'המכירה באתר עצורה ידנית - מוצגת רשימת המתנה (אפשר עדיין להוסיף ידנית)'
+                : data.config?.sales_cap != null && metrics.sold >= data.config.sales_cap
                 ? `הגענו ל-${data.config.sales_cap}: המכירה באתר עצורה (אפשר עדיין להוסיף ידנית)`
                 : !activeTier
                 ? 'הזמנות ציבוריות פעילות · כל הכרטיסים נמכרו'
