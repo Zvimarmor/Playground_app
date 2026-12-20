@@ -237,6 +237,7 @@ function TicketSales() {
 
   const { config, tiers, sold, soldTotal, loading, error } = state
   // Tickets left before sales pause (events_config.sales_cap); null = no cap.
+  // Any order is taken while one is left, so a group may overflow by up to 3.
   const capLeft = config?.sales_cap == null ? null : Math.max(0, config.sales_cap - soldTotal)
   const { tier } = useMemo(
     () => resolveActiveTier(tiers, sold, now),
@@ -244,8 +245,7 @@ function TicketSales() {
   )
   // The last round sells singles only, so a stale "quad" selection falls back
   // to a single rather than rendering a price the tier does not offer.
-  const typeOpen = (type) => isTypeAvailable(tier, type) && (capLeft === null || TICKET_TYPES[type].count <= capLeft)
-  const selectedType = typeOpen(ticketType) ? ticketType : 'single'
+  const selectedType = isTypeAvailable(tier, ticketType) ? ticketType : 'single'
 
   if (loading) return <FullPageSpinner />
   if (error) {
@@ -343,8 +343,7 @@ function TicketSales() {
               option={option}
               pricing={priceFor(tier, option.key)}
               selected={option.key === selectedType}
-              disabled={!typeOpen(option.key)}
-              disabledNote={isTypeAvailable(tier, option.key) ? `נשארו רק ${capLeft} כרטיסים - אפשר לקנות כרטיס יחיד` : undefined}
+              disabled={!isTypeAvailable(tier, option.key)}
               onSelect={() => setTicketType(option.key)}
             />
           ))}
