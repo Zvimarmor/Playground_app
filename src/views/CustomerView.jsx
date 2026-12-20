@@ -601,7 +601,7 @@ function WaitlistForm() {
           ההמתנה <Emoji>🎟️</Emoji>
         </p>
         <p className="text-base font-bold leading-relaxed">
-          ברגע שיתפנו כרטיסים נחזור אליכם לפי הסדר - שימו עין על הטלפון <Emoji>📱✨</Emoji>
+          ברגע שיתפנו כרטיסים נחזור אליכם לפי הסדר <Emoji>✨</Emoji>
         </p>
         <button
           type="button"
