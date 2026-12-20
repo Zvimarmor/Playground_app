@@ -24,7 +24,7 @@ export const EVENT = {
   // Who to message when sales are paused (events_config.sales_cap reached),
   // and the message the button types in for them.
   contactPhone: '972549303004',
-  pausedMessage: 'היי! אני רוצה כרטיס למסיבת הסילבסטר של הפלייגראונד 🎉 אשמח שתעדכנו אותי כשהמכירה חוזרת',
+  pausedMessage: 'היי! אני רוצה כרטיס למסיבת הסילבסטר של הפלייגראונד 🎡 אשמח שתעדכנו אותי כשהמכירה חוזרת',
   whatsappUrl: 'https://chat.whatsapp.com/DH741rXpzd1Fccjbw7v6p5?s=cl&p=i&mlu=4',
   // In set order, names and genres as on the poster. `names` holds more than
   // one artist for a back-to-back set; `time` (the set) and `genre` are

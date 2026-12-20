@@ -59,7 +59,10 @@ export const whatsappUrl = (value, text) => {
   if (digits.startsWith('00')) digits = digits.slice(2)
   else if (digits.startsWith('0')) digits = `972${digits.slice(1)}`
   if (!digits) return null
-  return text ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : `https://wa.me/${digits}`
+  // With text, api.whatsapp.com directly: wa.me's redirect turns emojis into "�".
+  return text
+    ? `https://api.whatsapp.com/send?phone=${digits}&text=${encodeURIComponent(text)}`
+    : `https://wa.me/${digits}`
 }
 
 /**

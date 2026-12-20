@@ -467,7 +467,8 @@ function TicketSales() {
  * for them - so they hear first if more tickets open.
  */
 function SalesPaused() {
-  const href = `https://wa.me/${EVENT.contactPhone}?text=${encodeURIComponent(EVENT.pausedMessage)}`
+  // api.whatsapp.com directly: wa.me's redirect turns emojis into "�".
+  const href = `https://api.whatsapp.com/send?phone=${EVENT.contactPhone}&text=${encodeURIComponent(EVENT.pausedMessage)}`
   return (
     <Sky>
       <main className="mx-auto max-w-lg space-y-5 p-4 pb-16 sm:p-6">
