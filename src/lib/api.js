@@ -40,8 +40,29 @@ export const fetchSoldCount = async () => unwrap(await supabase.rpc('sold_count'
  * Joins the waitlist (sales paused), or updates the entry for the same phone
  * and keeps its place. @returns {Promise<{position: number, tickets: number, updated: boolean}>}
  */
-export const joinWaitlist = async ({ name, phone, tickets }) =>
-  unwrap(await supabase.rpc('join_waitlist', { p_name: name, p_phone: phone, p_tickets: tickets }))
+export const joinWaitlist = async ({ name, phone, email, tickets }) =>
+  unwrap(await supabase.rpc('join_waitlist', { p_name: name, p_phone: phone, p_email: email, p_tickets: tickets }))
+
+/**
+ * "נמכר" in the waitlist: a "שולם ידנית" order for the entry (counted, with a
+ * ticket per person) and the entry marked sold, in one go. The receipt is
+ * issued after, like any paid order. @returns {Promise<object>} the order
+ */
+export async function sellFromWaitlist(pin, id, { tickets, amount, paymentMethod, email, idNumber, guestNames = [] }) {
+  const { order } = unwrap(
+    await supabase.rpc('admin_sell_from_waitlist', {
+      p_pin: pin,
+      p_id: id,
+      p_tickets: tickets,
+      p_amount: amount,
+      p_payment_method: paymentMethod,
+      p_buyer_email: email || null,
+      p_buyer_id_number: idNumber || null,
+      p_guest_names: guestNames,
+    })
+  )
+  return order
+}
 
 /** The whole waitlist for /admin, in the order people joined. */
 export const fetchWaitlist = async (pin) => unwrap(await supabase.rpc('admin_waitlist', { p_pin: pin }))

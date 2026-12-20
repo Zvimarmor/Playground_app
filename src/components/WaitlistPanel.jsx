@@ -1,7 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle2, ClipboardList, MessageCircle, PhoneCall, Undo2, X, XCircle } from 'lucide-react'
-import { setWaitlistStatus } from '../lib/api'
-import { formatDateTime, whatsappUrl } from '../lib/format'
+import {
+  ArrowRight,
+  CheckCircle2,
+  ClipboardList,
+  MessageCircle,
+  PhoneCall,
+  Ticket,
+  Undo2,
+  X,
+  XCircle,
+} from 'lucide-react'
+import { sellFromWaitlist, setWaitlistStatus } from '../lib/api'
+import { formatDateTime, formatMoney, isValidEmail, isValidIsraeliId, whatsappUrl } from '../lib/format'
 
 /** Still in line: not sold yet and not removed. */
 export const isLiveEntry = (entry) => entry.status === 'waiting' || entry.status === 'contacted'
@@ -18,7 +28,7 @@ const ticketsText = (count) => (count === 1 ? 'כרטיס אחד' : `${count} כ
 /** The message the WhatsApp button types in, to offer them their tickets. */
 const offerMessage = (entry) =>
   `היי ${entry.name.split(' ')[0]}! כאן צוות הפלייגראונד 🎡 נרשמת לרשימת ההמתנה למסיבת הסילבסטר (${ticketsText(
-    entry.tickets
+    entry.tickets,
   )}) - ויש חדשות טובות: התפנו כרטיסים! רוצה שנשמור לך אותם?`
 
 /**
@@ -26,16 +36,25 @@ const offerMessage = (entry) =>
  * the order they joined, to sell to them in turn. `entries` comes with the
  * page's own data, so it updates live like the orders do.
  */
-export default function WaitlistPanel({ entries, pin, onChanged, onPinError, onClose }) {
+export default function WaitlistPanel({ entries, pin, onChanged, onReceipt, onPinError, onClose }) {
   const [showAll, setShowAll] = useState(false)
+  const [selling, setSelling] = useState(null)
+  const [sold, setSold] = useState(null)
   const [busyId, setBusyId] = useState(null)
   const [error, setError] = useState(null)
 
   // The page re-renders on every change; keep the effect from restarting.
   const closeRef = useRef(onClose)
   closeRef.current = onClose
+  const sellingRef = useRef(null)
+  sellingRef.current = selling
   useEffect(() => {
-    const onKey = (event) => event.key === 'Escape' && closeRef.current()
+    // Escape closes the sale form first, then the list.
+    const onKey = (event) => {
+      if (event.key !== 'Escape') return
+      if (sellingRef.current) setSelling(null)
+      else closeRef.current()
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
@@ -95,7 +114,9 @@ export default function WaitlistPanel({ entries, pin, onChanged, onPinError, onC
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-bold text-brand-black/60">לפי סדר ההרשמה. מי שנרשם שוב עם אותו טלפון נשאר במקומו.</p>
+          <p className="text-xs font-bold text-brand-black/60">
+            לפי סדר ההרשמה. מי שנרשם שוב עם אותו טלפון נשאר במקומו.
+          </p>
           <button
             type="button"
             aria-pressed={showAll}
@@ -106,8 +127,20 @@ export default function WaitlistPanel({ entries, pin, onChanged, onPinError, onC
           </button>
         </div>
 
+        {sold && (
+          <p
+            role="status"
+            className="rounded-2xl border-2 border-brand-black bg-brand-lime px-3 py-2 text-sm font-extrabold"
+          >
+            {sold}
+          </p>
+        )}
+
         {error && (
-          <p role="alert" className="rounded-2xl border-2 border-brand-black bg-brand-coral px-3 py-2 text-sm font-extrabold text-brand-white">
+          <p
+            role="alert"
+            className="rounded-2xl border-2 border-brand-black bg-brand-coral px-3 py-2 text-sm font-extrabold text-brand-white"
+          >
             {error}
           </p>
         )}
@@ -134,7 +167,14 @@ export default function WaitlistPanel({ entries, pin, onChanged, onPinError, onC
                       <div className="min-w-0">
                         <div className="font-black">{entry.name}</div>
                         <div className="text-sm font-bold text-brand-black/60">
-                          <span dir="ltr">{entry.phone}</span> · {formatDateTime(entry.created_at)}
+                          <span dir="ltr">{entry.phone}</span>
+                          {entry.email && (
+                            <>
+                              {' · '}
+                              <span dir="ltr">{entry.email}</span>
+                            </>
+                          )}{' '}
+                          · {formatDateTime(entry.created_at)}
                         </div>
                       </div>
                     </div>
@@ -170,7 +210,14 @@ export default function WaitlistPanel({ entries, pin, onChanged, onPinError, onC
                     )}
                     {isLiveEntry(entry) && (
                       <>
-                        <ActionButton busy={busy} icon={CheckCircle2} onClick={() => setStatus(entry, 'sold')}>
+                        <ActionButton
+                          busy={busy}
+                          icon={CheckCircle2}
+                          onClick={() => {
+                            setSold(null)
+                            setSelling(entry)
+                          }}
+                        >
                           נמכר
                         </ActionButton>
                         <ActionButton busy={busy} icon={XCircle} onClick={() => setStatus(entry, 'removed')}>
@@ -178,7 +225,7 @@ export default function WaitlistPanel({ entries, pin, onChanged, onPinError, onC
                         </ActionButton>
                       </>
                     )}
-                    {!isLiveEntry(entry) && (
+                    {entry.status === 'removed' && (
                       <ActionButton busy={busy} icon={Undo2} onClick={() => setStatus(entry, 'waiting')}>
                         החזר לרשימה
                       </ActionButton>
@@ -194,7 +241,287 @@ export default function WaitlistPanel({ entries, pin, onChanged, onPinError, onC
           </p>
         )}
       </div>
+      {selling && (
+        <SellDialog
+          entry={selling}
+          pin={pin}
+          onPinError={onPinError}
+          onCancel={() => setSelling(null)}
+          onSold={async (order, summary) => {
+            setSelling(null)
+            setSold(summary)
+            await onChanged()
+            // Never throws; a failure shows on the order with its retry button.
+            await onReceipt(order.id)
+          }}
+        />
+      )}
     </div>
+  )
+}
+
+const PAYMENT_METHODS = { paybox: 'PayBox', bit: 'ביט', cash: 'מזומן', transfer: 'העברה בנקאית' }
+
+/**
+ * "נמכר": the sale's details, then a second screen that spells out what is
+ * about to happen. Nothing is created until "כן, לאשר את המכירה".
+ */
+function SellDialog({ entry, pin, onPinError, onCancel, onSold }) {
+  const [step, setStep] = useState('form')
+  const [tickets, setTickets] = useState(entry.tickets)
+  const [amount, setAmount] = useState('')
+  const [method, setMethod] = useState('')
+  const [email, setEmail] = useState(entry.email ?? '')
+  const [idNumber, setIdNumber] = useState('')
+  const [guests, setGuests] = useState(() => Array(9).fill(''))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const sum = Number(amount)
+
+  const review = (event) => {
+    event.preventDefault()
+    setError(null)
+    if (!(sum > 0)) return setError('נא למלא את הסכום ששולם')
+    if (!method) return setError('נא לבחור איך שולם')
+    if (email.trim() && !isValidEmail(email)) return setError('כתובת האימייל אינה תקינה')
+    if (idNumber.trim() && !isValidIsraeliId(idNumber)) return setError('מספר תעודת הזהות אינו תקין - בדקו את הספרות')
+    setStep('confirm')
+  }
+
+  const confirm = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const order = await sellFromWaitlist(pin, entry.id, {
+        tickets,
+        amount: sum,
+        paymentMethod: method,
+        email: email.trim(),
+        idNumber: idNumber.trim(),
+        guestNames: guests.slice(0, tickets - 1).map((name) => name.trim()),
+      })
+      await onSold(
+        order,
+        `${entry.name}: ${ticketsText(tickets)} נוספו לרשימת המוזמנים. ${
+          email.trim()
+            ? 'הקבלה מופקת ונשלחת למייל.'
+            : 'הקבלה מופקת (אין מייל - אפשר לשלוח אותה בוואטסאפ מרשימת ההזמנות).'
+        }`,
+      )
+    } catch (err) {
+      if (!onPinError(err)) setError(err.message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-brand-black/60 p-3 sm:items-center"
+      role="presentation"
+      onClick={busy ? undefined : onCancel}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sell-title"
+        onClick={(event) => event.stopPropagation()}
+        className="w-full max-w-md space-y-4 rounded-3xl border-[3px] border-brand-black bg-brand-white p-5 shadow-brutal"
+      >
+        <h3 id="sell-title" className="flex items-center gap-2 text-xl font-black">
+          <Ticket className="h-5 w-5" aria-hidden="true" />
+          {step === 'form' ? `מכירה ל${entry.name}` : 'לאשר את המכירה?'}
+        </h3>
+
+        {step === 'form' ? (
+          <form onSubmit={review} className="space-y-3" noValidate>
+            <SellField label="כמה כרטיסים" group>
+              <div className="flex flex-wrap gap-1.5">
+                {Array.from({ length: 10 }, (_, i) => i + 1).map((count) => (
+                  <button
+                    key={count}
+                    type="button"
+                    aria-pressed={tickets === count}
+                    onClick={() => setTickets(count)}
+                    className={`h-9 w-9 rounded-xl border-2 border-brand-black text-sm font-black ${
+                      tickets === count ? 'bg-brand-yellow' : 'bg-brand-white'
+                    }`}
+                  >
+                    {count}
+                  </button>
+                ))}
+              </div>
+              {tickets !== entry.tickets && (
+                <p className="mt-1 text-xs font-bold text-brand-black/60">ברשימה ביקשו {ticketsText(entry.tickets)}</p>
+              )}
+            </SellField>
+            <SellField label="כמה שולם (₪, סך הכול)">
+              <input
+                className={sellInput}
+                type="number"
+                inputMode="decimal"
+                min="1"
+                step="any"
+                value={amount}
+                onChange={(event) => {
+                  setAmount(event.target.value)
+                  setError(null)
+                }}
+                placeholder={String(tickets * 100)}
+              />
+            </SellField>
+            <SellField label="איך שולם" group>
+              <div className="flex flex-wrap gap-1.5">
+                {Object.entries(PAYMENT_METHODS).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={method === key}
+                    onClick={() => {
+                      setMethod(key)
+                      setError(null)
+                    }}
+                    className={`rounded-xl border-2 border-brand-black px-3 py-1.5 text-sm font-extrabold ${
+                      method === key ? 'bg-brand-yellow' : 'bg-brand-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </SellField>
+            <SellField label="אימייל לקבלה">
+              <input
+                className={sellInput}
+                type="email"
+                dir="ltr"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            </SellField>
+            <SellField label="ת״ז לקבלה (לא חובה)">
+              <input
+                className={sellInput}
+                inputMode="numeric"
+                dir="ltr"
+                value={idNumber}
+                onChange={(event) => setIdNumber(event.target.value)}
+              />
+            </SellField>
+            {tickets > 1 && (
+              <SellField label="שמות שאר המשתתפים (לא חובה)" group>
+                <div className="space-y-1.5">
+                  {Array.from({ length: tickets - 1 }, (_, i) => (
+                    <input
+                      key={i}
+                      className={sellInput}
+                      aria-label={`משתתף ${i + 2}`}
+                      placeholder={`משתתף ${i + 2}`}
+                      value={guests[i]}
+                      onChange={(event) =>
+                        setGuests((list) => list.map((name, j) => (j === i ? event.target.value : name)))
+                      }
+                    />
+                  ))}
+                </div>
+              </SellField>
+            )}
+
+            {error && (
+              <p role="alert" className="text-sm font-extrabold text-brand-coral">
+                {error}
+              </p>
+            )}
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                type="submit"
+                className="flex-1 rounded-2xl border-2 border-brand-black bg-brand-yellow px-4 py-2.5 font-black shadow-brutal-xs"
+              >
+                המשך לאישור
+              </button>
+              <button
+                type="button"
+                onClick={onCancel}
+                className="rounded-2xl border-2 border-brand-black bg-brand-white px-4 py-2.5 font-extrabold"
+              >
+                ביטול
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="space-y-3">
+            <ul className="space-y-1.5 rounded-2xl border-2 border-brand-black bg-brand-cream p-3 text-sm font-bold">
+              <li>
+                <strong className="font-black">{entry.name}</strong> · <span dir="ltr">{entry.phone}</span>
+              </li>
+              <li>
+                {ticketsText(tickets)} · {formatMoney(sum)} ב{PAYMENT_METHODS[method]}
+              </li>
+              <li>
+                {email.trim() ? (
+                  <>
+                    קבלה תישלח ל-<span dir="ltr">{email.trim()}</span>
+                  </>
+                ) : (
+                  'קבלה תופק בלי מייל'
+                )}
+              </li>
+            </ul>
+            <p className="text-sm font-bold leading-relaxed">
+              באישור: {ticketsText(tickets)} נוספים לרשימת המוזמנים ונספרים בכרטיסים שנמכרו, {formatMoney(sum)} נכנסים
+              להכנסות, מופקת קבלה ב-SUMIT, והרישום מסומן "נמכר" ברשימת ההמתנה.
+            </p>
+
+            {error && (
+              <p role="alert" className="text-sm font-extrabold text-brand-coral">
+                {error}
+              </p>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={confirm}
+                className="flex-1 rounded-2xl border-2 border-brand-black bg-brand-lime px-4 py-2.5 font-black shadow-brutal-xs disabled:opacity-60"
+              >
+                {busy ? 'רגע...' : 'כן, לאשר את המכירה'}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setStep('form')}
+                className="inline-flex items-center gap-1 rounded-2xl border-2 border-brand-black bg-brand-white px-4 py-2.5 font-extrabold"
+              >
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                חזרה
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const sellInput =
+  'w-full rounded-xl border-2 border-brand-black bg-brand-white px-3 py-2 text-base font-bold outline-none focus:ring-4 focus:ring-brand-yellow'
+
+function SellField({ label, group = false, children }) {
+  // A button group must not sit in a <label>: clicking the text would press its first button.
+  if (group) {
+    return (
+      <div role="group" aria-label={label}>
+        <span className="mb-1 block text-sm font-extrabold">{label}</span>
+        {children}
+      </div>
+    )
+  }
+  return (
+    <label className="block">
+      <span className="mb-1 block text-sm font-extrabold">{label}</span>
+      {children}
+    </label>
   )
 }
 

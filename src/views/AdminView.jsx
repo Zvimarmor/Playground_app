@@ -413,6 +413,7 @@ function Dashboard({ pin, onLock, onPinError }) {
           entries={data.waitlist}
           pin={pin}
           onChanged={load}
+          onReceipt={runReceipt}
           onPinError={onPinError}
           onClose={() => setShowWaitlist(false)}
         />

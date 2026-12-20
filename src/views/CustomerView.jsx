@@ -558,6 +558,7 @@ function WaitlistForm() {
   const [editing, setEditing] = useState(!saved)
   const [name, setName] = useState(saved?.name ?? '')
   const [phone, setPhone] = useState(saved?.phone ?? '')
+  const [email, setEmail] = useState(saved?.email ?? '')
   const [tickets, setTickets] = useState(saved?.tickets ?? 1)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -567,10 +568,12 @@ function WaitlistForm() {
     setError(null)
     if (name.trim().length < 2) return setError('נא למלא שם מלא')
     if (!isValidPhone(phone)) return setError('נא למלא מספר טלפון תקין')
+    if (!email.trim()) return setError('נא למלא כתובת אימייל')
+    if (!isValidEmail(email)) return setError('כתובת האימייל אינה תקינה - בדקו שהיא בצורה name@example.com')
     setBusy(true)
     try {
-      const result = await joinWaitlist({ name: name.trim(), phone: phone.trim(), tickets })
-      const next = { name: name.trim(), phone: phone.trim(), tickets: result.tickets }
+      const result = await joinWaitlist({ name: name.trim(), phone: phone.trim(), email: email.trim(), tickets })
+      const next = { name: name.trim(), phone: phone.trim(), email: email.trim(), tickets: result.tickets }
       localStorage.setItem(WAITLIST_KEY, JSON.stringify(next))
       setEntry({ ...next, updated: result.updated })
       setEditing(false)
@@ -622,7 +625,7 @@ function WaitlistForm() {
             הצטרפו לרשימת ההמתנה <Emoji>🎡</Emoji>
           </h2>
           <p className="mt-1 text-sm font-bold text-brand-black/70">
-            רק שם, טלפון וכמה כרטיסים. נחזור אליכם לפי סדר ההרשמה, ובלי שום התחייבות <Emoji>💛</Emoji>
+            כמה פרטים וכמה כרטיסים. נחזור אליכם לפי סדר ההרשמה, ובלי שום התחייבות <Emoji>💛</Emoji>
           </p>
         </div>
 
@@ -644,6 +647,18 @@ function WaitlistForm() {
             onChange={(event) => setPhone(event.target.value)}
             placeholder="050-0000000"
             autoComplete="tel"
+            required
+          />
+        </Field>
+        <Field label="אימייל" hint="אם יתפנה לכם כרטיס, הקבלה תישלח לכאן">
+          <input
+            className={inputClass}
+            type="email"
+            dir="ltr"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="name@example.com"
+            autoComplete="email"
             required
           />
         </Field>
