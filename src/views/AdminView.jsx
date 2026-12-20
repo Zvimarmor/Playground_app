@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  BadgeCheck, Banknote, Calculator, Download, FileText, HardHat, Hourglass, Images, LineChart, LogOut, Mail, MessageCircle,
+  BadgeCheck, Banknote, Calculator, ClipboardList, Download, FileText, HardHat, Hourglass, Images, LineChart, LogOut, Mail, MessageCircle,
   RefreshCw,
   CheckCircle2, Receipt, Send, Ticket, TriangleAlert, Undo2, UserPlus, Users, XCircle,
 } from 'lucide-react'
 import {
-  createOrder, createPaidOrder, fetchConfig, fetchOrdersWithTickets, fetchTiers, issueReceipt, recordCreditFailure, recordReceiptFailure,
+  createOrder, createPaidOrder, fetchConfig, fetchWaitlist, fetchOrdersWithTickets, fetchTiers, issueReceipt, recordCreditFailure, recordReceiptFailure,
   setCreditManual, setOrderStatus, setReceiptManual, subscribeToChanges,
 } from '../lib/api'
 import {
@@ -20,6 +20,7 @@ import PinGate from '../components/PinGate'
 import ContactPicker from '../components/ContactPicker'
 import EventHeader from '../components/EventHeader'
 import SalesPace from '../components/SalesPace'
+import WaitlistPanel, { isLiveEntry } from '../components/WaitlistPanel'
 import {
   BackButton, Badge, Button, Card, ConfirmDialog, ErrorBanner, Field, FullPageSpinner, Sky, StatusPill, inputClass,
 } from '../components/ui'
@@ -47,18 +48,20 @@ function Dashboard({ pin, onLock, onPinError }) {
   const [busyOrderId, setBusyOrderId] = useState(null)
   const [cancelTarget, setCancelTarget] = useState(null)
   const [showPace, setShowPace] = useState(false)
+  const [showWaitlist, setShowWaitlist] = useState(false)
   const [receiptBusyId, setReceiptBusyId] = useState(null)
   // Its own banner: load() clears `error` on every refresh, and this must stay until read.
   const [receiptNotice, setReceiptNotice] = useState(null)
 
   const load = useCallback(async () => {
     try {
-      const [config, tiers, orders] = await Promise.all([
+      const [config, tiers, orders, waitlist] = await Promise.all([
         fetchConfig(),
         fetchTiers(),
         fetchOrdersWithTickets(pin),
+        fetchWaitlist(pin),
       ])
-      setData({ config, tiers, orders })
+      setData({ config, tiers, orders, waitlist })
       setError(null)
     } catch (err) {
       if (!onPinError(err)) setError(err)
@@ -278,6 +281,10 @@ function Dashboard({ pin, onLock, onPinError }) {
             <Button variant="ghost" onClick={load} aria-label="רענון" className="px-3">
               <RefreshCw className="h-4 w-4" />
             </Button>
+            <Button variant="ghost" onClick={() => setShowWaitlist(true)}>
+              <ClipboardList className="h-4 w-4" />
+              רשימת המתנה ({data.waitlist.filter(isLiveEntry).length})
+            </Button>
             <Button variant="ghost" onClick={() => setShowPace(true)}>
               <LineChart className="h-4 w-4" />
               קצב מכירות
@@ -399,6 +406,15 @@ function Dashboard({ pin, onLock, onPinError }) {
       </div>
 
       {showPace && <SalesPace orders={data.orders} onClose={() => setShowPace(false)} />}
+      {showWaitlist && (
+        <WaitlistPanel
+          entries={data.waitlist}
+          pin={pin}
+          onChanged={load}
+          onPinError={onPinError}
+          onClose={() => setShowWaitlist(false)}
+        />
+      )}
 
       <ConfirmDialog
         open={Boolean(cancelTarget)}

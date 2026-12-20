@@ -36,6 +36,20 @@ export const fetchTierSales = async () => {
  */
 export const fetchSoldCount = async () => unwrap(await supabase.rpc('sold_count'))
 
+/**
+ * Joins the waitlist (sales paused), or updates the entry for the same phone
+ * and keeps its place. @returns {Promise<{position: number, tickets: number, updated: boolean}>}
+ */
+export const joinWaitlist = async ({ name, phone, tickets }) =>
+  unwrap(await supabase.rpc('join_waitlist', { p_name: name, p_phone: phone, p_tickets: tickets }))
+
+/** The whole waitlist for /admin, in the order people joined. */
+export const fetchWaitlist = async (pin) => unwrap(await supabase.rpc('admin_waitlist', { p_pin: pin }))
+
+/** 'waiting' | 'contacted' | 'sold' | 'removed' */
+export const setWaitlistStatus = async (pin, id, status) =>
+  unwrap(await supabase.rpc('admin_set_waitlist_status', { p_pin: pin, p_id: id, p_status: status }))
+
 export const verifyPin = async (pin) => unwrap(await supabase.rpc('verify_pin', { p_pin: pin })) // 'admin' | 'helper' | null
 
 /*

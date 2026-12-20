@@ -21,8 +21,11 @@ export const EVENT = {
   city: 'ירושלים',
   // Flip to true after the party: / then shows the thank-you page instead of sales.
   isOver: false,
-  // Who to message when sales are paused (events_config.sales_cap reached),
-  // and the message the button types in for them.
+  // When sales are paused (events_config.sales_cap reached) the site offers:
+  //   'waitlist' - a waitlist form (name, phone, how many tickets); /admin lists it.
+  //   'whatsapp' - a button that opens WhatsApp to contactPhone with pausedMessage.
+  pausedMode: 'waitlist',
+  // Who to message in 'whatsapp' mode, and the message the button types in.
   contactPhone: '972549303004',
   pausedMessage: 'היי! אני רוצה כרטיס למסיבת הסילבסטר של הפלייגראונד 🎡 אשמח שתעדכנו אותי כשהמכירה חוזרת',
   whatsappUrl: 'https://chat.whatsapp.com/DH741rXpzd1Fccjbw7v6p5?s=cl&p=i&mlu=4',

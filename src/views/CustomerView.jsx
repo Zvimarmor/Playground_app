@@ -5,7 +5,7 @@ import {
   User,
   Users, X,
 } from 'lucide-react'
-import { fetchConfig, fetchSoldCount, fetchTierSales, fetchTiers, createOrder } from '../lib/api'
+import { fetchConfig, fetchSoldCount, fetchTierSales, fetchTiers, createOrder, joinWaitlist } from '../lib/api'
 import {
   GROUP_SOLD_OUT_NOTE, TICKET_TYPE_LIST, TICKET_TYPES, formatDateTime, formatMoney, isValidEmail, isValidIsraeliId,
   isValidPhone,
@@ -467,8 +467,7 @@ function TicketSales() {
  * for them - so they hear first if more tickets open.
  */
 function SalesPaused() {
-  // api.whatsapp.com directly: wa.me's redirect turns emojis into "�".
-  const href = `https://api.whatsapp.com/send?phone=${EVENT.contactPhone}&text=${encodeURIComponent(EVENT.pausedMessage)}`
+  const waitlist = EVENT.pausedMode === 'waitlist'
   return (
     <Sky>
       <main className="mx-auto max-w-lg space-y-5 p-4 pb-16 sm:p-6">
@@ -486,33 +485,226 @@ function SalesPaused() {
           <h2 id="paused-title" className="text-2xl font-black leading-tight sm:text-3xl">
             מכירת הכרטיסים נעצרה כרגע
           </h2>
-          <p className="text-base font-bold leading-relaxed">
-            כל הכרטיסים שפתחנו למכירה נחטפו <Emoji>🔥</Emoji> אנחנו בודקים עכשיו אם אפשר להכניס עוד אנשים, ואם כן - המכירה
-            תיפתח שוב <Emoji>🤞</Emoji>
-          </p>
-          <p className="text-base font-bold leading-relaxed">
-            רוצים כרטיס? <Emoji>🎟️</Emoji> שלחו לנו הודעה בוואטסאפ, ונעדכן אתכם ברגע שהמכירה חוזרת <Emoji>💛</Emoji>
-          </p>
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex w-full items-center justify-center gap-3 rounded-2xl border-[3px] border-brand-black bg-brand-whatsapp px-5 py-4
-              text-lg font-black text-brand-black shadow-brutal transition-all hover:bg-brand-lime
-              focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-brand-black
-              active:translate-x-[2px] active:translate-y-[2px] active:shadow-brutal-xs"
-          >
-            <MessageCircle className="h-6 w-6 shrink-0" aria-hidden="true" />
-            שלחו לנו הודעה בוואטסאפ
-            <span className="sr-only">(נפתח בוואטסאפ, עם הודעה מוכנה)</span>
-          </a>
+          {waitlist ? (
+            <p className="text-base font-bold leading-relaxed">
+              כל הכרטיסים שפתחנו למכירה נחטפו <Emoji>🔥</Emoji> אנחנו בודקים עכשיו אם אפשר להכניס עוד אנשים, ואם כן - מי
+              שברשימת ההמתנה ישמע ראשון <Emoji>🤞</Emoji>
+            </p>
+          ) : (
+            <>
+              <p className="text-base font-bold leading-relaxed">
+                כל הכרטיסים שפתחנו למכירה נחטפו <Emoji>🔥</Emoji> אנחנו בודקים עכשיו אם אפשר להכניס עוד אנשים, ואם כן -
+                המכירה תיפתח שוב <Emoji>🤞</Emoji>
+              </p>
+              <p className="text-base font-bold leading-relaxed">
+                רוצים כרטיס? <Emoji>🎟️</Emoji> שלחו לנו הודעה בוואטסאפ, ונעדכן אתכם ברגע שהמכירה חוזרת{' '}
+                <Emoji>💛</Emoji>
+              </p>
+              <PausedWhatsAppButton />
+            </>
+          )}
         </section>
+
+        {waitlist && <WaitlistForm />}
 
         <WhatsAppLink>להצטרפות לקבוצת הוואטסאפ של הפלייגראונד 💬</WhatsAppLink>
 
         <StaffFooter />
       </main>
     </Sky>
+  )
+}
+
+/** 'whatsapp' mode: opens a chat with the team, the message typed in. */
+function PausedWhatsAppButton() {
+  // api.whatsapp.com directly: wa.me's redirect turns emojis into "�".
+  const href = `https://api.whatsapp.com/send?phone=${EVENT.contactPhone}&text=${encodeURIComponent(EVENT.pausedMessage)}`
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex w-full items-center justify-center gap-3 rounded-2xl border-[3px] border-brand-black bg-brand-whatsapp px-5 py-4
+        text-lg font-black text-brand-black shadow-brutal transition-all hover:bg-brand-lime
+        focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-brand-black
+        active:translate-x-[2px] active:translate-y-[2px] active:shadow-brutal-xs"
+    >
+      <MessageCircle className="h-6 w-6 shrink-0" aria-hidden="true" />
+      שלחו לנו הודעה בוואטסאפ
+      <span className="sr-only">(נפתח בוואטסאפ, עם הודעה מוכנה)</span>
+    </a>
+  )
+}
+
+// This browser's own entry, so coming back shows "you're on the list".
+const WAITLIST_KEY = 'playground-waitlist'
+const MAX_WAITLIST_TICKETS = 10
+
+function readSavedEntry() {
+  try {
+    return JSON.parse(localStorage.getItem(WAITLIST_KEY)) || null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 'waitlist' mode: name, phone and exactly how many tickets. Signing up again
+ * with the same phone updates the entry and keeps its place in line.
+ */
+function WaitlistForm() {
+  const saved = readSavedEntry()
+  const [entry, setEntry] = useState(saved)
+  const [editing, setEditing] = useState(!saved)
+  const [name, setName] = useState(saved?.name ?? '')
+  const [phone, setPhone] = useState(saved?.phone ?? '')
+  const [tickets, setTickets] = useState(saved?.tickets ?? 1)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setError(null)
+    if (name.trim().length < 2) return setError('נא למלא שם מלא')
+    if (!isValidPhone(phone)) return setError('נא למלא מספר טלפון תקין')
+    setBusy(true)
+    try {
+      const result = await joinWaitlist({ name: name.trim(), phone: phone.trim(), tickets })
+      const next = { name: name.trim(), phone: phone.trim(), tickets: result.tickets, position: result.position }
+      localStorage.setItem(WAITLIST_KEY, JSON.stringify(next))
+      setEntry({ ...next, updated: result.updated })
+      setEditing(false)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (entry && !editing) {
+    return (
+      <section
+        aria-labelledby="waitlist-done-title"
+        aria-live="polite"
+        className="space-y-3 rounded-3xl border-[3px] border-brand-black bg-brand-lime p-6 text-center shadow-brutal"
+      >
+        <div className="text-5xl" aria-hidden="true">
+          🎉
+        </div>
+        <h2 id="waitlist-done-title" className="text-2xl font-black leading-tight">
+          {entry.updated ? 'עודכן! המקום שלכם נשמר' : 'יש! אתם ברשימת ההמתנה'}
+        </h2>
+        <p className="text-base font-bold leading-relaxed">
+          {entry.name.split(' ')[0]}, שמרנו לכם את המקום ה-<strong className="text-xl font-black">{entry.position}</strong>{' '}
+          בתור, עם {entry.tickets === 1 ? 'כרטיס אחד' : `${entry.tickets} כרטיסים`} <Emoji>🎟️</Emoji>
+        </p>
+        <p className="text-base font-bold leading-relaxed">
+          ברגע שיתפנו כרטיסים נחזור אליכם לפי הסדר - שימו עין על הטלפון <Emoji>📱✨</Emoji>
+        </p>
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          className="text-sm font-extrabold underline decoration-2 underline-offset-4"
+        >
+          רוצים לשנות את מספר הכרטיסים?
+        </button>
+      </section>
+    )
+  }
+
+  return (
+    <Card>
+      <form onSubmit={submit} className="space-y-4" aria-labelledby="waitlist-title" noValidate>
+        <div className="text-center">
+          <h2 id="waitlist-title" className="text-2xl font-black leading-tight">
+            הצטרפו לרשימת ההמתנה <Emoji>🎡</Emoji>
+          </h2>
+          <p className="mt-1 text-sm font-bold text-brand-black/70">
+            רק שם, טלפון וכמה כרטיסים. נחזור אליכם לפי סדר ההרשמה, ובלי שום התחייבות <Emoji>💛</Emoji>
+          </p>
+        </div>
+
+        <Field label="שם מלא">
+          <input
+            className={inputClass}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="ישראל ישראלי"
+            autoComplete="name"
+            required
+          />
+        </Field>
+        <Field label="טלפון" hint="כאן נחזור אליכם כשיתפנו כרטיסים">
+          <input
+            className={inputClass}
+            type="tel"
+            value={phone}
+            onChange={(event) => setPhone(event.target.value)}
+            placeholder="050-0000000"
+            autoComplete="tel"
+            required
+          />
+        </Field>
+
+        <div>
+          <span id="waitlist-tickets-label" className="mb-1.5 block text-sm font-extrabold">
+            כמה כרטיסים אתם צריכים?
+          </span>
+          <div role="group" aria-labelledby="waitlist-tickets-label" className="flex items-center justify-center gap-4">
+            <StepButton
+              label="כרטיס אחד פחות"
+              disabled={tickets <= 1}
+              onClick={() => setTickets((count) => Math.max(1, count - 1))}
+            >
+              −
+            </StepButton>
+            <output aria-live="polite" className="min-w-24 text-center">
+              <span className="block text-4xl font-black leading-none">{tickets}</span>
+              <span className="text-sm font-bold text-brand-black/60">{tickets === 1 ? 'כרטיס' : 'כרטיסים'}</span>
+            </output>
+            <StepButton
+              label="עוד כרטיס"
+              disabled={tickets >= MAX_WAITLIST_TICKETS}
+              onClick={() => setTickets((count) => Math.min(MAX_WAITLIST_TICKETS, count + 1))}
+            >
+              +
+            </StepButton>
+          </div>
+        </div>
+
+        <ErrorBanner error={error} />
+
+        <Button type="submit" busy={busy} className="w-full py-4 text-lg">
+          {entry ? 'עדכון הפרטים' : 'שריינו לי מקום ברשימה'} <Emoji>✨</Emoji>
+        </Button>
+        {entry && (
+          <button
+            type="button"
+            onClick={() => setEditing(false)}
+            className="block w-full text-center text-sm font-extrabold underline decoration-2 underline-offset-4"
+          >
+            ביטול
+          </button>
+        )}
+      </form>
+    </Card>
+  )
+}
+
+function StepButton({ label, disabled, onClick, children }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="grid h-14 w-14 place-items-center rounded-2xl border-[3px] border-brand-black bg-brand-yellow text-3xl font-black
+        shadow-brutal-sm transition-all active:translate-x-[2px] active:translate-y-[2px] active:shadow-brutal-xs
+        disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      <span aria-hidden="true">{children}</span>
+    </button>
   )
 }
 
