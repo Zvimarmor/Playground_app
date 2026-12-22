@@ -64,6 +64,36 @@ export async function sellFromWaitlist(pin, id, { tickets, amount, paymentMethod
   return order
 }
 
+/**
+ * A personal offer link for a waitlist entry, valid for `hours`. Any older
+ * link of theirs stops working. @returns {Promise<object>} the entry, with offer_token
+ */
+export const offerWaitlist = async (pin, id, hours) =>
+  unwrap(await supabase.rpc('admin_offer_waitlist', { p_pin: pin, p_id: id, p_hours: hours }))
+
+/**
+ * What an offer link shows. state: 'open' | 'expired' | 'used' | 'invalid';
+ * when open also name, email, tickets (the most they may order), expires_at
+ * and quote {tier_name, price_single, price_quad}.
+ */
+export const fetchWaitlistOffer = async (token) => unwrap(await supabase.rpc('get_waitlist_offer', { p_token: token }))
+
+/** Orders through an offer link: a pending site order, paid in PayBox. */
+export async function claimWaitlistOffer(token, { tickets, buyerName, buyerIdNumber, buyerEmail, guestNames, guestPhones }) {
+  const { order, tier_name: tierName } = unwrap(
+    await supabase.rpc('claim_waitlist_offer', {
+      p_token: token,
+      p_tickets: tickets,
+      p_buyer_name: buyerName,
+      p_buyer_id_number: buyerIdNumber,
+      p_buyer_email: buyerEmail,
+      p_guest_names: guestNames,
+      p_guest_phones: guestPhones,
+    })
+  )
+  return { order, tierName }
+}
+
 /** The whole waitlist for /admin, in the order people joined. */
 export const fetchWaitlist = async (pin) => unwrap(await supabase.rpc('admin_waitlist', { p_pin: pin }))
 

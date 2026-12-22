@@ -411,6 +411,7 @@ function Dashboard({ pin, onLock, onPinError }) {
       {showWaitlist && (
         <WaitlistPanel
           entries={data.waitlist}
+          orders={data.orders}
           pin={pin}
           onChanged={load}
           onReceipt={runReceipt}

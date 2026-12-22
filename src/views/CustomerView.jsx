@@ -25,7 +25,7 @@ function salesState(config) {
   return 'open'
 }
 
-function Notice({ icon: Icon, title, children }) {
+export function Notice({ icon: Icon, title, children }) {
   return (
     <Sky>
       <div className="flex min-h-screen flex-col p-4 sm:p-6">
@@ -708,7 +708,7 @@ function WaitlistForm() {
   )
 }
 
-function StepButton({ label, disabled, onClick, children }) {
+export function StepButton({ label, disabled, onClick, children }) {
   return (
     <button
       type="button"
@@ -725,7 +725,7 @@ function StepButton({ label, disabled, onClick, children }) {
 }
 
 /** A decorative emoji, skipped by screen readers so the sentence reads cleanly. */
-const Emoji = ({ children }) => <span aria-hidden="true">{children}</span>
+export const Emoji = ({ children }) => <span aria-hidden="true">{children}</span>
 
 /** Shown instead of the order form once all public tickets are sold. */
 function SoldOut() {
@@ -802,7 +802,7 @@ function TicketOption({ option, pricing, selected, disabled, disabledNote = GROU
   )
 }
 
-function Confirmation({ confirmation, payboxUrl, onBack }) {
+export function Confirmation({ confirmation, payboxUrl, onBack }) {
   const { order, tierName } = confirmation
   return (
     <Sky>
@@ -829,7 +829,9 @@ function Confirmation({ confirmation, payboxUrl, onBack }) {
 
           <div className="space-y-1 rounded-2xl border-[3px] border-brand-black bg-brand-yellow p-4 text-sm font-bold">
             <Row label="שם">{order.buyer_name}</Row>
-            <Row label="סוג כרטיס">{TICKET_TYPES[order.ticket_type]?.label}</Row>
+            {TICKET_TYPES[order.ticket_type]?.count === order.tickets_count && (
+              <Row label="סוג כרטיס">{TICKET_TYPES[order.ticket_type].label}</Row>
+            )}
             <Row label="מספר כרטיסים">{order.tickets_count}</Row>
             <Row label="סבב">{tierName}</Row>
             <Row label="סכום להעברה">
@@ -856,7 +858,7 @@ function Confirmation({ confirmation, payboxUrl, onBack }) {
   )
 }
 
-function WhatsAppLink({ children }) {
+export function WhatsAppLink({ children }) {
   return (
     <a
       href={EVENT.whatsappUrl}

@@ -3,6 +3,9 @@ import {
   ArrowRight,
   CheckCircle2,
   ClipboardList,
+  Clock,
+  Copy,
+  Link2,
   MessageCircle,
   PhoneCall,
   Ticket,
@@ -10,7 +13,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react'
-import { sellFromWaitlist, setWaitlistStatus } from '../lib/api'
+import { offerWaitlist, sellFromWaitlist, setWaitlistStatus } from '../lib/api'
 import { formatDateTime, formatMoney, isValidEmail, isValidIsraeliId, whatsappUrl } from '../lib/format'
 
 /** Still in line: not sold yet and not removed. */
@@ -25,23 +28,49 @@ const STATUS = {
 
 const ticketsText = (count) => (count === 1 ? 'כרטיס אחד' : `${count} כרטיסים`)
 
-/** The message the WhatsApp button types in, to offer them their tickets. */
+/** How long a new offer link works, in hours. */
+const OFFER_HOURS = [1, 2, 3, 6, 12, 24]
+const DEFAULT_OFFER_HOURS = 3
+
+export const offerUrl = (token) => `${window.location.origin}/offer/${token}`
+
+/** 'open' | 'expired' | null (no link) - for a live entry. */
+const offerState = (entry, now) => {
+  if (!entry.offer_token || entry.status !== 'contacted') return null
+  return new Date(entry.offer_expires_at).getTime() > now ? 'open' : 'expired'
+}
+
+/** The message the WhatsApp button types in: their personal link and how it works. */
 const offerMessage = (entry) =>
-  `היי ${entry.name.split(' ')[0]}! כאן צוות הפלייגראונד 🎡 נרשמת לרשימת ההמתנה למסיבת הסילבסטר (${ticketsText(
-    entry.tickets,
-  )}) - ויש חדשות טובות: התפנו כרטיסים! רוצה שנשמור לך אותם?`
+  [
+    `היי ${entry.name.split(' ')[0]}! כאן צוות הפלייגראונד 🎡`,
+    `יש חדשות טובות: התפנו כרטיסים למסיבת הסילבסטר, ושמרנו לך עד ${ticketsText(entry.tickets)} מרשימת ההמתנה 🎉`,
+    '',
+    `זה הלינק האישי שלך להזמנה, בתוקף עד ${formatDateTime(entry.offer_expires_at)}:`,
+    offerUrl(entry.offer_token),
+    '',
+    'בלינק רושמים את השם של כל מי שמגיע (וטלפון אם רוצים), ומשלמים בפייבוקס - בדיוק את הסכום שמופיע שם 💛',
+  ].join('\n')
 
 /**
  * "רשימת המתנה" on /admin: everyone who signed up while sales were paused, in
  * the order they joined, to sell to them in turn. `entries` comes with the
  * page's own data, so it updates live like the orders do.
  */
-export default function WaitlistPanel({ entries, pin, onChanged, onReceipt, onPinError, onClose }) {
+export default function WaitlistPanel({ entries, orders = [], pin, onChanged, onReceipt, onPinError, onClose }) {
   const [showAll, setShowAll] = useState(false)
   const [selling, setSelling] = useState(null)
   const [sold, setSold] = useState(null)
   const [busyId, setBusyId] = useState(null)
   const [error, setError] = useState(null)
+  const [hours, setHours] = useState(DEFAULT_OFFER_HOURS)
+  const [copiedId, setCopiedId] = useState(null)
+  // Re-render every half minute so links show as expired when they do.
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(timer)
+  }, [])
 
   // The page re-renders on every change; keep the effect from restarting.
   const closeRef = useRef(onClose)
@@ -64,6 +93,36 @@ export default function WaitlistPanel({ entries, pin, onChanged, onReceipt, onPi
   const shown = showAll ? entries : live
   // Place in line counts live entries only, so it matches what the person was told.
   const placeOf = new Map(live.map((entry, index) => [entry.id, index + 1]))
+
+  const orderById = new Map(orders.map((order) => [order.id, order]))
+  const openOffers = live.filter((entry) => offerState(entry, now) === 'open')
+  const viaLinkTickets = entries.reduce((sum, entry) => {
+    const order = entry.order_id && orderById.get(entry.order_id)
+    return order && order.payment_status !== 'cancelled' ? sum + order.tickets_count : sum
+  }, 0)
+
+  const makeOffer = async (entry) => {
+    setBusyId(entry.id)
+    setError(null)
+    try {
+      await offerWaitlist(pin, entry.id, hours)
+      await onChanged()
+    } catch (err) {
+      if (!onPinError(err)) setError(err.message)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const copyLink = async (entry) => {
+    try {
+      await navigator.clipboard.writeText(offerUrl(entry.offer_token))
+      setCopiedId(entry.id)
+      setTimeout(() => setCopiedId((id) => (id === entry.id ? null : id)), 2000)
+    } catch {
+      setError('לא הצלחתי להעתיק - אפשר לשלוח בוואטסאפ במקום')
+    }
+  }
 
   const setStatus = async (entry, status) => {
     setBusyId(entry.id)
@@ -113,6 +172,34 @@ export default function WaitlistPanel({ entries, pin, onChanged, onReceipt, onPi
           </button>
         </div>
 
+        <div className="space-y-2 rounded-2xl border-2 border-brand-black bg-brand-yellow p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span id="offer-hours-label" className="flex items-center gap-1.5 text-sm font-black">
+              <Clock className="h-4 w-4" aria-hidden="true" />
+              לינק חדש בתוקף ל:
+            </span>
+            <div role="group" aria-labelledby="offer-hours-label" className="flex flex-wrap gap-1.5">
+              {OFFER_HOURS.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={hours === option}
+                  onClick={() => setHours(option)}
+                  className={`rounded-lg border-2 border-brand-black px-2 py-0.5 text-xs font-extrabold ${hours === option ? 'bg-brand-black text-brand-white' : 'bg-brand-white'}`}
+                >
+                  {option === 1 ? 'שעה' : option === 2 ? 'שעתיים' : `${option} שעות`}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="text-xs font-bold text-brand-black/70">
+            {openOffers.length} {openOffers.length === 1 ? 'לינק פתוח' : 'לינקים פתוחים'} (עד{' '}
+            {ticketsText(openOffers.reduce((sum, entry) => sum + entry.tickets, 0))}) · הוזמנו בלינקים:{' '}
+            {ticketsText(viaLinkTickets)}
+            {viaLinkTickets > 0 && ' - כל הזמנה מחכה ל"אשר תשלום" ברשימת ההזמנות'}
+          </p>
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-bold text-brand-black/60">
             לפי סדר ההרשמה. מי שנרשם שוב עם אותו טלפון נשאר במקומו.
@@ -149,7 +236,9 @@ export default function WaitlistPanel({ entries, pin, onChanged, onReceipt, onPi
           <ol className="max-h-[60vh] space-y-2 overflow-y-auto pe-1">
             {shown.map((entry) => {
               const place = placeOf.get(entry.id)
-              const wa = whatsappUrl(entry.phone, offerMessage(entry))
+              const offer = isLiveEntry(entry) ? offerState(entry, now) : null
+              const wa = offer === 'open' ? whatsappUrl(entry.phone, offerMessage(entry)) : null
+              const linkOrder = entry.order_id ? orderById.get(entry.order_id) : null
               const busy = busyId === entry.id
               return (
                 <li
@@ -190,7 +279,37 @@ export default function WaitlistPanel({ entries, pin, onChanged, onReceipt, onPi
                     </div>
                   </div>
 
+                  {(offer || linkOrder) && (
+                    <p
+                      className={`mt-2 inline-flex items-center gap-1.5 rounded-lg border-2 border-brand-black px-2 py-0.5 text-xs font-extrabold ${
+                        linkOrder
+                          ? 'bg-brand-lime'
+                          : offer === 'open'
+                            ? 'bg-brand-white'
+                            : 'bg-brand-coral text-brand-white'
+                      }`}
+                    >
+                      <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      {linkOrder
+                        ? `הזמינו בלינק ${ticketsText(linkOrder.tickets_count)} · ${
+                            linkOrder.payment_status === 'paid'
+                              ? 'שולם'
+                              : linkOrder.payment_status === 'cancelled'
+                                ? 'ההזמנה בוטלה'
+                                : 'ממתין לתשלום'
+                          }`
+                        : offer === 'open'
+                          ? `לינק בתוקף עד ${formatDateTime(entry.offer_expires_at)}`
+                          : `הלינק פג ב-${formatDateTime(entry.offer_expires_at)}`}
+                    </p>
+                  )}
+
                   <div className="mt-2 flex flex-wrap gap-2">
+                    {isLiveEntry(entry) && offer !== 'open' && (
+                      <ActionButton busy={busy} icon={Link2} onClick={() => makeOffer(entry)}>
+                        {offer === 'expired' ? 'לינק חדש' : 'צור לינק'}
+                      </ActionButton>
+                    )}
                     {wa && (
                       <a
                         href={wa}
@@ -200,8 +319,13 @@ export default function WaitlistPanel({ entries, pin, onChanged, onReceipt, onPi
                           text-xs font-extrabold shadow-brutal-xs"
                       >
                         <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                        וואטסאפ עם הצעה
+                        שלח בוואטסאפ
                       </a>
+                    )}
+                    {offer === 'open' && (
+                      <ActionButton busy={busy} icon={Copy} onClick={() => copyLink(entry)}>
+                        {copiedId === entry.id ? 'הועתק!' : 'העתק לינק'}
+                      </ActionButton>
                     )}
                     {entry.status === 'waiting' && (
                       <ActionButton busy={busy} icon={PhoneCall} onClick={() => setStatus(entry, 'contacted')}>
