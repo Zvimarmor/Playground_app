@@ -7,6 +7,7 @@ import { Button, Card, ErrorBanner, Field, FullPageSpinner, Sky, inputClass } fr
 import EventHeader from '../components/EventHeader'
 import { EVENT } from '../lib/event'
 import { Confirmation, Emoji, Notice, StepButton, WhatsAppLink } from './CustomerView'
+import { ConsentNote, LegalLinks } from './LegalView'
 
 /** Same rule as the database: groups of 4 at the group price (if the round has one), the rest single. */
 export const offerTotal = (quote, tickets) =>
@@ -307,10 +308,13 @@ function OfferForm({ token, offer, config }) {
               <Ticket className="h-6 w-6" />
               המשך לתשלום בפייבוקס
             </Button>
+            <ConsentNote className="mt-2" />
           </div>
         </form>
 
         <WhatsAppLink>להצטרפות לקבוצת הוואטסאפ של הפלייגראונד 💬</WhatsAppLink>
+
+        <LegalLinks className="pt-6" />
       </main>
     </Sky>
   )

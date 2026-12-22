@@ -6,6 +6,7 @@ import FindPhotosView from './views/FindPhotosView'
 import PhotosAdminView from './views/PhotosAdminView'
 import ExpensesView from './views/ExpensesView'
 import OfferView from './views/OfferView'
+import LegalView from './views/LegalView'
 import { isConfigured } from './lib/supabase'
 import MissingConfig from './components/MissingConfig'
 
@@ -21,6 +22,9 @@ export default function App() {
       <Route path="/admin/expenses" element={<ExpensesView />} />
       <Route path="/find-photos" element={<FindPhotosView />} />
       <Route path="/offer/:token" element={<OfferView />} />
+      <Route path="/terms" element={<LegalView page="terms" />} />
+      <Route path="/privacy" element={<LegalView page="privacy" />} />
+      <Route path="/accessibility" element={<LegalView page="accessibility" />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

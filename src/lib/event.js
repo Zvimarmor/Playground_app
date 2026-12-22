@@ -28,6 +28,17 @@ export const EVENT = {
   // Who to message in 'whatsapp' mode, and the message the button types in.
   contactPhone: '972549303004',
   pausedMessage: 'היי! אני רוצה כרטיס למסיבת הסילבסטר של הפלייגראונד 🎡 אשמח שתעדכנו אותי כשהמכירה חוזרת',
+  // Who sells the tickets, for the terms, privacy and accessibility pages (/terms...).
+  seller: {
+    name: 'אמיר כהן-אליסף',
+    businessId: '323806141',
+    businessType: 'עוסק פטור',
+    address: 'בלפור 15, ירושלים',
+    email: 'zvimarmor@gmail.com',
+    phone: '054-9303004',
+  },
+  // The last time /terms, /privacy and /accessibility changed.
+  legalUpdated: '22.12.2026',
   whatsappUrl: 'https://chat.whatsapp.com/DH741rXpzd1Fccjbw7v6p5?s=cl&p=i&mlu=4',
   // In set order, names and genres as on the poster. `names` holds more than
   // one artist for a back-to-back set; `time` (the set) and `genre` are

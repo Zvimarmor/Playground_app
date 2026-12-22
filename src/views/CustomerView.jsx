@@ -15,6 +15,7 @@ import PriceStairs from '../components/RoundPrices'
 import { BackButton, Button, Card, ErrorBanner, Field, FullPageSpinner, Sky, inputClass } from '../components/ui'
 import EventHeader from '../components/EventHeader'
 import { EVENT } from '../lib/event'
+import { ConsentNote, LegalLinks } from './LegalView'
 
 /** 'before' | 'after' | 'closed' | 'open' */
 function salesState(config) {
@@ -62,7 +63,8 @@ function StaffFooter() {
   }, [open])
 
   return (
-    <footer className="pt-10 text-center">
+    <footer className="space-y-2 pt-10 text-center">
+      <LegalLinks />
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -450,6 +452,7 @@ function TicketSales() {
               <Ticket className="h-6 w-6" />
               המשך לתשלום בפייבוקס
             </Button>
+            <ConsentNote className="mt-2" />
           </div>
         </form>
 
