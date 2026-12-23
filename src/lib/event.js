@@ -13,11 +13,11 @@ export const EVENT = {
   posterDate: '31.12.26',
   // null shows "יפורסם בקרוב".
   time: '21:30 - 04:30',
-  // Exactly as on the poster: the Hebrew name, the campus in latin under it.
-  venue: 'הספרייה הלאומית הישנה',
-  venueArea: 'GIVAT RAM CAMPUS',
+  // The Hebrew name, and the latin line under it.
+  venue: 'הגג של מוסללה',
+  venueArea: 'MUSLALA ROOFTOP',
   // One line, for the small chips: venue + area in Hebrew.
-  venueFull: 'הספרייה הלאומית הישנה, קמפוס גבעת רם',
+  venueFull: 'הגג של מוסללה, ירושלים',
   city: 'ירושלים',
   // Flip to true after the party: / then shows the thank-you page instead of sales.
   isOver: false,
