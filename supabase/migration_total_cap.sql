@@ -1,5 +1,5 @@
 -- =========================================================
---  Migration: a total limit on tickets (events_config.total_cap = 260)
+--  Migration: a total limit on tickets (events_config.total_cap = 250)
 --  Run once on the LIVE database, after migration_waitlist_offer_prices.sql.
 --  Idempotent, one transaction.
 --
@@ -13,7 +13,7 @@
 --  * _create_order(): a site order only for what is left (sales stay paused
 --    anyway; this holds if they reopen).
 --  Unlike sales_cap (150, when the site switches to the waitlist), there is no
---  overflow: 260 is the most. Sales in /admin by hand are not blocked.
+--  overflow: 250 is the most (the 10 after it are sold to friends by hand). Sales in /admin by hand are not blocked.
 --  A cancelled order frees its tickets again.
 --  Changes no existing order, ticket, receipt, price, PIN or PayBox link.
 -- =========================================================
@@ -355,7 +355,7 @@ $$;
 revoke all on function public.claim_waitlist_offer(text, int, text, text, text, text[], text[]) from public;
 grant execute on function public.claim_waitlist_offer(text, int, text, text, text, text[], text[]) to anon, authenticated;
 
-update public.events_config set total_cap = 260
+update public.events_config set total_cap = 250
 where id = (select id from public.events_config order by created_at limit 1);
 
 commit;
