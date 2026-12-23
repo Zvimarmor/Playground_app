@@ -23,8 +23,9 @@ export const EVENT = {
   isOver: false,
   // When sales are paused (events_config.sales_cap reached) the site offers:
   //   'waitlist' - a waitlist form (name, phone, how many tickets); /admin lists it.
+  //   'soldout'  - everything sold: a thank-you, no form (the waitlist is closed).
   //   'whatsapp' - a button that opens WhatsApp to contactPhone with pausedMessage.
-  pausedMode: 'waitlist',
+  pausedMode: 'soldout',
   // Who to message in 'whatsapp' mode, and the message the button types in.
   contactPhone: '972549303004',
   pausedMessage: 'היי! אני רוצה כרטיס למסיבת הסילבסטר של הפלייגראונד 🎡 אשמח שתעדכנו אותי כשהמכירה חוזרת',

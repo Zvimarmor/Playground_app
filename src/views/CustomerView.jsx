@@ -470,6 +470,7 @@ function TicketSales() {
  * for them - so they hear first if more tickets open.
  */
 function SalesPaused() {
+  if (EVENT.pausedMode === 'soldout') return <AllSold />
   const waitlist = EVENT.pausedMode === 'waitlist'
   return (
     <Sky>
@@ -509,6 +510,38 @@ function SalesPaused() {
         </section>
 
         {waitlist && <WaitlistForm />}
+
+        <WhatsAppLink>להצטרפות לקבוצת הוואטסאפ של הפלייגראונד 💬</WhatsAppLink>
+
+        <StaffFooter />
+      </main>
+    </Sky>
+  )
+}
+
+/** 'soldout' mode: everything is sold and the waitlist is closed. */
+function AllSold() {
+  return (
+    <Sky>
+      <main className="mx-auto max-w-lg space-y-5 p-4 pb-16 sm:p-6">
+        <div className="pt-2">
+          <EventHeader />
+        </div>
+
+        <section
+          aria-labelledby="sold-title"
+          className="space-y-3 rounded-3xl border-[3px] border-brand-black bg-brand-yellow p-6 text-center shadow-brutal"
+        >
+          <h2 id="sold-title" className="text-2xl font-black leading-tight sm:text-3xl">
+            כל הכרטיסים נמכרו! <Emoji>🎉</Emoji>
+          </h2>
+          <p className="text-base font-bold leading-relaxed">
+            תודה לכל מי שקנה <Emoji>💛</Emoji> רשימת ההמתנה נסגרה, ואין יותר כרטיסים למכירה.
+          </p>
+          <p className="text-base font-bold leading-relaxed">
+            מחכים לראות אתכם על {EVENT.venue} <Emoji>🪩</Emoji>
+          </p>
+        </section>
 
         <WhatsAppLink>להצטרפות לקבוצת הוואטסאפ של הפלייגראונד 💬</WhatsAppLink>
 
