@@ -464,3 +464,57 @@ export async function expenseFileUrl(pin, path, downloadName) {
 /** The receipt file itself, for the export ZIP. @returns {Promise<Blob>} */
 export const downloadExpenseFile = async (pin, path) =>
   unwrap(await photoUploader(pin).storage.from(EXPENSE_BUCKET).download(path))
+
+/* ------------------------------ resale board ------------------------------ */
+
+/** Live posts: { sell: [{id, name, tickets, price, created_at, expires_at}], buy: [...] }. No phones. */
+export const fetchMarketBoard = async () => unwrap(await supabase.rpc('market_board'))
+
+/** One live post's phone (digits), for its WhatsApp button; null once it's gone. */
+export const fetchMarketContact = async (id) => unwrap(await supabase.rpc('market_contact', { p_id: id }))
+
+/** The tickets the holder of (ID number, phone) can post: [{id, name, paid, listed}]. */
+export const fetchSellerTickets = async (idNumber, phone) =>
+  unwrap(await supabase.rpc('market_seller_tickets', { p_id_number: idNumber, p_phone: phone }))
+
+/** Returns { id, token }: the token opens /market/:token to manage the post. */
+export const createSellListing = async ({ idNumber, phone, ticketIds, price, name, contactPhone }) =>
+  unwrap(
+    await supabase.rpc('market_create_sell', {
+      p_id_number: idNumber,
+      p_phone: phone,
+      p_ticket_ids: ticketIds,
+      p_price: price,
+      p_name: name,
+      p_contact_phone: contactPhone,
+    })
+  )
+
+export const createBuyListing = async ({ name, phone, tickets }) =>
+  unwrap(await supabase.rpc('market_create_buy', { p_name: name, p_phone: phone, p_tickets: tickets }))
+
+export const fetchListing = async (token) => unwrap(await supabase.rpc('market_get', { p_token: token }))
+
+/** action: 'renew' (48 more hours) or 'remove'. */
+export const updateListing = async (token, action) =>
+  unwrap(await supabase.rpc('market_update', { p_token: token, p_action: action }))
+
+export const transferTicket = async (token, { idNumber, ticketId, toName, toPhone }) =>
+  unwrap(
+    await supabase.rpc('market_transfer', {
+      p_token: token,
+      p_id_number: idNumber,
+      p_ticket_id: ticketId,
+      p_to_name: toName,
+      p_to_phone: toPhone,
+    })
+  )
+
+/** How many paid tickets are in this exact name + phone: { tickets }. */
+export const checkTicket = async (name, phone) =>
+  unwrap(await supabase.rpc('market_check_ticket', { p_name: name, p_phone: phone }))
+
+export const fetchAdminMarket = async (pin) => unwrap(await supabase.rpc('admin_market', { p_pin: pin }))
+
+export const removeListingAsAdmin = async (pin, id) =>
+  unwrap(await supabase.rpc('admin_remove_listing', { p_pin: pin, p_id: id }))

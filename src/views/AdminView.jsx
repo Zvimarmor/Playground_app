@@ -21,6 +21,7 @@ import ContactPicker from '../components/ContactPicker'
 import EventHeader from '../components/EventHeader'
 import SalesPace from '../components/SalesPace'
 import WaitlistPanel, { isLiveEntry } from '../components/WaitlistPanel'
+import MarketAdmin from '../components/MarketAdmin'
 import {
   BackButton, Badge, Button, Card, ConfirmDialog, ErrorBanner, Field, FullPageSpinner, Sky, StatusPill, inputClass,
 } from '../components/ui'
@@ -397,6 +398,8 @@ function Dashboard({ pin, onLock, onPinError }) {
           onApprove={(id) => updateStatus(id, 'paid')}
           onCancel={setCancelTarget}
         />
+
+        <MarketAdmin pin={pin} version={data.orders} onPinError={onPinError} />
 
         <ManualEntry pin={pin} onCreated={load} onReceipt={runReceipt} onPinError={onPinError} />
 

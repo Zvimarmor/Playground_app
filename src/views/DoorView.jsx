@@ -171,8 +171,11 @@ function AttendeeCard({ ticket, busy, onToggle }) {
         </div>
         <div className="mt-0.5 truncate text-sm font-bold text-brand-black/60">
           <span dir="ltr">{ticket.phone}</span>
-          {ticket.order?.buyer_name && ticket.order.buyer_name !== ticket.attendee_name && (
-            <> · הזמנה של {ticket.order.buyer_name}</>
+          {ticket.transferred_from ? (
+            <> · הועבר מ{ticket.transferred_from}</>
+          ) : (
+            ticket.order?.buyer_name &&
+            ticket.order.buyer_name !== ticket.attendee_name && <> · הזמנה של {ticket.order.buyer_name}</>
           )}
         </div>
         {isIn && (
