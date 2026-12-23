@@ -13,8 +13,17 @@ import {
   X,
   XCircle,
 } from 'lucide-react'
+import { EVENT } from '../lib/event'
 import { offerWaitlist, sellFromWaitlist, setWaitlistStatus } from '../lib/api'
-import { formatDateTime, formatMoney, isValidEmail, isValidIsraeliId, whatsappUrl } from '../lib/format'
+import {
+  formatDateTime,
+  formatMoney,
+  formatTime,
+  timeLeftText,
+  isValidEmail,
+  isValidIsraeliId,
+  whatsappUrl,
+} from '../lib/format'
 
 /** Still in line: not sold yet and not removed. */
 export const isLiveEntry = (entry) => entry.status === 'waiting' || entry.status === 'contacted'
@@ -40,17 +49,24 @@ const offerState = (entry, now) => {
   return new Date(entry.offer_expires_at).getTime() > now ? 'open' : 'expired'
 }
 
-/** The message the WhatsApp button types in: their personal link and how it works. */
-const offerMessage = (entry) =>
-  [
+/** "עד 14:30" today, else with the date. */
+const untilText = (iso) =>
+  new Date(iso).toDateString() === new Date().toDateString() ? formatTime(iso) : formatDateTime(iso)
+
+/** The message the WhatsApp button types in: their personal link, how long it works, the prices. */
+const offerMessage = (entry, now) => {
+  const { small, group, groupFrom } = EVENT.waitlistPrices
+  return [
     `היי ${entry.name.split(' ')[0]}! כאן צוות הפלייגראונד 🎡`,
-    `יש חדשות טובות: התפנו כרטיסים למסיבת הסילבסטר, ושמרנו לך עד ${ticketsText(entry.tickets)} מרשימת ההמתנה 🎉`,
+    `יש חדשות טובות: התפנו כרטיסים למסיבת הסילבסטר 🎉 ביקשת ברשימת ההמתנה ${ticketsText(entry.tickets)} - ובלינק אפשר לבחור כמה שרוצים.`,
     '',
-    `זה הלינק האישי שלך להזמנה, בתוקף עד ${formatDateTime(entry.offer_expires_at)}:`,
+    `זה הלינק האישי שלך להזמנה. הוא פעיל עוד ${timeLeftText(entry.offer_expires_at, now)} (עד ${untilText(entry.offer_expires_at)}):`,
     offerUrl(entry.offer_token),
     '',
+    `המחיר: ${small} ₪ לכרטיס, ומ-${groupFrom} כרטיסים ומעלה ${group} ₪ לכרטיס.`,
     'בלינק רושמים את השם של כל מי שמגיע (וטלפון אם רוצים), ומשלמים בפייבוקס - בדיוק את הסכום שמופיע שם 💛',
   ].join('\n')
+}
 
 /**
  * "רשימת המתנה" on /admin: everyone who signed up while sales were paused, in
@@ -237,7 +253,7 @@ export default function WaitlistPanel({ entries, orders = [], pin, onChanged, on
             {shown.map((entry) => {
               const place = placeOf.get(entry.id)
               const offer = isLiveEntry(entry) ? offerState(entry, now) : null
-              const wa = offer === 'open' ? whatsappUrl(entry.phone, offerMessage(entry)) : null
+              const wa = offer === 'open' ? whatsappUrl(entry.phone, offerMessage(entry, now)) : null
               const linkOrder = entry.order_id ? orderById.get(entry.order_id) : null
               const busy = busyId === entry.id
               return (

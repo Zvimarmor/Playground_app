@@ -47,6 +47,16 @@ export const formatDateTime = (iso) =>
       })
     : ''
 
+/** How long until `iso`, in words: "שעתיים ו-40 דקות", "25 דקות". Rounded to 5 minutes. */
+export const timeLeftText = (iso, now = Date.now()) => {
+  const minutes = Math.max(0, Math.round((new Date(iso).getTime() - now) / 300_000) * 5)
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  if (h === 0) return m <= 5 ? 'כמה דקות' : `${m} דקות`
+  const hours = h === 1 ? 'שעה' : h === 2 ? 'שעתיים' : `${h} שעות`
+  return m === 0 ? hours : m === 30 ? `${hours} וחצי` : `${hours} ו-${m} דקות`
+}
+
 /** Normalises a phone number for comparison/search (digits only). */
 export const digitsOnly = (value) => (value || '').replace(/\D/g, '')
 

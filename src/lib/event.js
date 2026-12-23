@@ -37,6 +37,9 @@ export const EVENT = {
     email: 'zvimarmor@gmail.com',
     phone: '054-9303004',
   },
+  // Prices through a waitlist link, for the WhatsApp message /admin types in.
+  // The price charged comes from the database (_waitlist_quote) - keep the two the same.
+  waitlistPrices: { small: 120, group: 115, groupFrom: 4 },
   // The last time /terms, /privacy and /accessibility changed.
   legalUpdated: '22.12.2026',
   whatsappUrl: 'https://chat.whatsapp.com/DH741rXpzd1Fccjbw7v6p5?s=cl&p=i&mlu=4',

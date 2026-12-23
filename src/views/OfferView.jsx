@@ -2,26 +2,25 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { CalendarClock, Clock, MessageCircle, PartyPopper, Ticket, User, Users } from 'lucide-react'
 import { claimWaitlistOffer, fetchConfig, fetchWaitlistOffer } from '../lib/api'
-import { formatDateTime, formatMoney, isValidEmail, isValidIsraeliId, isValidPhone } from '../lib/format'
+import { formatMoney, formatTime, timeLeftText, isValidEmail, isValidIsraeliId, isValidPhone } from '../lib/format'
 import { Button, Card, ErrorBanner, Field, FullPageSpinner, Sky, inputClass } from '../components/ui'
 import EventHeader from '../components/EventHeader'
 import { EVENT } from '../lib/event'
 import { Confirmation, Emoji, Notice, StepButton, WhatsAppLink } from './CustomerView'
 import { ConsentNote, LegalLinks } from './LegalView'
 
-/** Same rule as the database: groups of 4 at the group price (if the round has one), the rest single. */
-export const offerTotal = (quote, tickets) =>
-  quote.price_quad == null
-    ? tickets * quote.price_single
-    : Math.floor(tickets / 4) * quote.price_quad + (tickets % 4) * quote.price_single
+/** Same rule as the database (_waitlist_quote): from group_from tickets on, every ticket at the group price. */
+export const offerUnit = (quote, tickets) => (tickets >= quote.group_from ? quote.price_group : quote.price_small)
+export const offerTotal = (quote, tickets) => tickets * offerUnit(quote, tickets)
 
 const EXPIRED_MESSAGE = 'היי! קיבלתי לינק לכרטיסים מרשימת ההמתנה של הפלייגראונד, אבל התוקף שלו פג 🙈 יש עוד סיכוי?'
 
 /**
  * /offer/:token - the personal link someone on the waitlist gets from /admin.
- * The order form for up to the tickets they asked for, open while sales are
- * paused for everyone else, until the link expires. Paid in PayBox like any
- * site order.
+ * The order form for 1-10 tickets (they pick; it starts at what they asked
+ * for), open while sales are paused for everyone else, until the link expires.
+ * 1-3 tickets pay the singles PayBox link, 4+ the groups one, at the prices
+ * the database quotes.
  */
 export default function OfferView() {
   const { token } = useParams()
@@ -92,8 +91,9 @@ function ContactButton({ message }) {
 
 function OfferForm({ token, offer, config }) {
   const navigate = useNavigate()
-  const max = offer.tickets
-  const [tickets, setTickets] = useState(max)
+  const { quote } = offer
+  const max = quote.max_tickets ?? 10
+  const [tickets, setTickets] = useState(Math.min(offer.tickets, max))
   const [buyerName, setBuyerName] = useState(offer.name)
   const [buyerIdNumber, setBuyerIdNumber] = useState('')
   const [buyerEmail, setBuyerEmail] = useState(offer.email ?? '')
@@ -103,14 +103,13 @@ function OfferForm({ token, offer, config }) {
   const [formError, setFormError] = useState(null)
   const [confirmation, setConfirmation] = useState(null)
 
-  // The link stops working at expires_at: show it here too, without a reload.
-  const [expired, setExpired] = useState(false)
+  // Time left on the link, kept current without a reload.
+  const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    const ms = new Date(offer.expires_at).getTime() - Date.now()
-    if (ms > 2 ** 31 - 1) return undefined
-    const timer = setTimeout(() => setExpired(true), Math.max(0, ms))
-    return () => clearTimeout(timer)
-  }, [offer.expires_at])
+    const timer = setInterval(() => setNow(Date.now()), 15_000)
+    return () => clearInterval(timer)
+  }, [])
+  const expired = new Date(offer.expires_at).getTime() <= now
 
   if (confirmation) {
     const payboxUrl =
@@ -120,7 +119,11 @@ function OfferForm({ token, offer, config }) {
 
   const first = offer.name.split(' ')[0]
   const extraGuests = tickets - 1
-  const total = offerTotal(offer.quote, tickets)
+  const total = offerTotal(quote, tickets)
+  const unit = offerUnit(quote, tickets)
+  // One ticket short of the group price: one more costs only this much.
+  const nudge = tickets === quote.group_from - 1 && tickets < max
+  const nextCost = offerTotal(quote, tickets + 1) - total
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -175,49 +178,66 @@ function OfferForm({ token, offer, config }) {
             היי {first}! התפנו לכם כרטיסים
           </h1>
           <p className="text-base font-bold leading-relaxed">
-            שמרנו לכם עד <strong className="font-black">{max === 1 ? 'כרטיס אחד' : `${max} כרטיסים`}</strong> מרשימת
-            ההמתנה <Emoji>🎡</Emoji>
+            ביקשתם ברשימת ההמתנה{' '}
+            <strong className="font-black">{offer.tickets === 1 ? 'כרטיס אחד' : `${offer.tickets} כרטיסים`}</strong> -
+            ואפשר לבחור כאן כמה שתרצו <Emoji>🎡</Emoji>
           </p>
           <p
             className={`inline-flex items-center gap-2 rounded-xl border-2 border-brand-black px-3 py-1 text-sm font-extrabold ${expired ? 'bg-brand-coral text-brand-white' : 'bg-brand-white'}`}
           >
             <Clock className="h-4 w-4" aria-hidden="true" />
-            {expired ? 'התוקף של הלינק פג' : `הלינק בתוקף עד ${formatDateTime(offer.expires_at)}`}
+            {expired
+              ? 'התוקף של הלינק פג'
+              : `הלינק פעיל עוד ${timeLeftText(offer.expires_at, now)} (עד ${formatTime(offer.expires_at)})`}
           </p>
         </section>
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          {max > 1 && (
-            <Card>
-              <span id="offer-tickets-label" className="mb-1.5 block text-center text-lg font-black">
-                כמה כרטיסים?
-              </span>
-              <div
-                role="group"
-                aria-labelledby="offer-tickets-label"
-                className="flex items-center justify-center gap-4"
+          <Card className="space-y-3">
+            <span id="offer-tickets-label" className="mb-1.5 block text-center text-lg font-black">
+              כמה כרטיסים?
+            </span>
+            <div role="group" aria-labelledby="offer-tickets-label" className="flex items-center justify-center gap-4">
+              <StepButton
+                label="כרטיס אחד פחות"
+                disabled={tickets <= 1}
+                onClick={() => setTickets((n) => Math.max(1, n - 1))}
               >
-                <StepButton
-                  label="כרטיס אחד פחות"
-                  disabled={tickets <= 1}
-                  onClick={() => setTickets((n) => Math.max(1, n - 1))}
-                >
-                  −
-                </StepButton>
-                <output aria-live="polite" className="min-w-24 text-center">
-                  <span className="block text-4xl font-black leading-none">{tickets}</span>
-                  <span className="text-sm font-bold text-brand-black/60">{tickets === 1 ? 'כרטיס' : 'כרטיסים'}</span>
-                </output>
-                <StepButton
-                  label="עוד כרטיס"
-                  disabled={tickets >= max}
+                −
+              </StepButton>
+              <output aria-live="polite" className="min-w-24 text-center">
+                <span className="block text-4xl font-black leading-none">{tickets}</span>
+                <span className="text-sm font-bold text-brand-black/60">{tickets === 1 ? 'כרטיס' : 'כרטיסים'}</span>
+              </output>
+              <StepButton
+                label="עוד כרטיס"
+                disabled={tickets >= max}
+                onClick={() => setTickets((n) => Math.min(max, n + 1))}
+              >
+                +
+              </StepButton>
+            </div>
+            <p className="text-center text-sm font-bold text-brand-black/70">
+              1-{quote.group_from - 1} כרטיסים: {formatMoney(quote.price_small)} לכרטיס · {quote.group_from} כרטיסים
+              ומעלה: {formatMoney(quote.price_group)} לכרטיס
+            </p>
+            {nudge && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-brand-black bg-brand-yellow p-3">
+                <p className="text-sm font-extrabold leading-snug">
+                  <Emoji>💡</Emoji> שווה להוסיף עוד כרטיס: מ-{quote.group_from} כרטיסים כל כרטיס ב-
+                  {formatMoney(quote.price_group)} במקום {formatMoney(quote.price_small)}, אז עוד כרטיס יעלה לכם רק{' '}
+                  {formatMoney(nextCost)}
+                </p>
+                <button
+                  type="button"
                   onClick={() => setTickets((n) => Math.min(max, n + 1))}
+                  className="rounded-xl border-2 border-brand-black bg-brand-white px-3 py-1 text-sm font-black shadow-brutal-xs"
                 >
-                  +
-                </StepButton>
+                  + הוסיפו כרטיס
+                </button>
               </div>
-            </Card>
-          )}
+            )}
+          </Card>
 
           <Card className="space-y-4">
             <h2 className="flex items-center gap-2 text-lg font-black">
@@ -297,7 +317,7 @@ function OfferForm({ token, offer, config }) {
           <div className="sticky bottom-0 -mx-4 border-t-[3px] border-brand-black bg-brand-white p-4 sm:mx-0 sm:rounded-3xl sm:border-[3px] sm:shadow-brutal">
             <div className="mb-3 flex items-center justify-between gap-3">
               <span className="text-sm font-extrabold text-brand-black/70">
-                {tickets === 1 ? 'כרטיס אחד' : `${tickets} כרטיסים`} · {offer.quote.tier_name}
+                {tickets === 1 ? 'כרטיס אחד' : `${tickets} כרטיסים`} · {formatMoney(unit)} לכרטיס
               </span>
               <span className="text-2xl font-black">{formatMoney(total)}</span>
             </div>

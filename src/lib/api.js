@@ -74,7 +74,7 @@ export const offerWaitlist = async (pin, id, hours) =>
 /**
  * What an offer link shows. state: 'open' | 'expired' | 'used' | 'invalid';
  * when open also name, email, tickets (the most they may order), expires_at
- * and quote {tier_name, price_single, price_quad}.
+ * and quote {tier_name, price_small, price_group, group_from, max_tickets}.
  */
 export const fetchWaitlistOffer = async (token) => unwrap(await supabase.rpc('get_waitlist_offer', { p_token: token }))
 
