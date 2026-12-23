@@ -325,9 +325,15 @@ function Dashboard({ pin, onLock, onPinError }) {
             tone="lime"
             icon={Ticket}
             label="כרטיסים שנמכרו"
-            value={<span dir="ltr">{metrics.sold} / {data.config?.sales_cap ?? ADVERTISED_CAPACITY}</span>}
+            value={
+              <span dir="ltr">
+                {metrics.sold} / {data.config?.total_cap ?? data.config?.sales_cap ?? ADVERTISED_CAPACITY}
+              </span>
+            }
             hint={
-              data.config?.sales_paused
+              data.config?.total_cap != null && metrics.sold >= data.config.total_cap
+                ? `הגענו ל-${data.config.total_cap}: אין יותר מכירה באתר ובלינקים (אפשר עדיין להוסיף ידנית)`
+                : data.config?.sales_paused
                 ? 'המכירה באתר עצורה ידנית - מוצגת רשימת המתנה (אפשר עדיין להוסיף ידנית)'
                 : data.config?.sales_cap != null && metrics.sold >= data.config.sales_cap
                 ? `הגענו ל-${data.config.sales_cap}: המכירה באתר עצורה (אפשר עדיין להוסיף ידנית)`
@@ -412,6 +418,8 @@ function Dashboard({ pin, onLock, onPinError }) {
         <WaitlistPanel
           entries={data.waitlist}
           orders={data.orders}
+          totalCap={data.config?.total_cap ?? null}
+          soldCount={metrics.sold}
           pin={pin}
           onChanged={load}
           onReceipt={runReceipt}

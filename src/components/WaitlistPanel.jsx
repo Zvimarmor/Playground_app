@@ -73,7 +73,17 @@ const offerMessage = (entry, now) => {
  * the order they joined, to sell to them in turn. `entries` comes with the
  * page's own data, so it updates live like the orders do.
  */
-export default function WaitlistPanel({ entries, orders = [], pin, onChanged, onReceipt, onPinError, onClose }) {
+export default function WaitlistPanel({
+  entries,
+  orders = [],
+  totalCap = null,
+  soldCount = 0,
+  pin,
+  onChanged,
+  onReceipt,
+  onPinError,
+  onClose,
+}) {
   const [showAll, setShowAll] = useState(false)
   const [selling, setSelling] = useState(null)
   const [sold, setSold] = useState(null)
@@ -214,6 +224,13 @@ export default function WaitlistPanel({ entries, orders = [], pin, onChanged, on
             {ticketsText(viaLinkTickets)}
             {viaLinkTickets > 0 && ' - כל הזמנה מחכה ל"אשר תשלום" ברשימת ההזמנות'}
           </p>
+          {totalCap != null && (
+            <p className="text-sm font-black">
+              {soldCount >= totalCap
+                ? `הגענו ל-${totalCap} כרטיסים - הלינקים כבר לא מקבלים הזמנות`
+                : `נשארו ${ticketsText(totalCap - soldCount)} עד ${totalCap} (${soldCount} נמכרו)`}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">

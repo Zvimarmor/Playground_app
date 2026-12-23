@@ -53,6 +53,15 @@ export default function OfferView() {
       </Notice>
     )
   }
+  if (offer.state === 'soldout') {
+    return (
+      <Notice icon={PartyPopper} title="אזלו הכרטיסים 🙈">
+        {offer.name.split(' ')[0]}, הגענו למספר המקסימלי של משתתפים, ולכן אי אפשר להזמין יותר בלינק הזה. אם יתפנה מקום -
+        נחזור אליכם.
+        <ContactButton message="היי! קיבלתי לינק לכרטיסים מרשימת ההמתנה, אבל כתוב שהכרטיסים אזלו. אם יתפנה מקום אשמח לשמוע" />
+      </Notice>
+    )
+  }
   if (offer.state === 'expired') {
     return (
       <Notice icon={Clock} title="התוקף של הלינק פג">
@@ -92,7 +101,9 @@ function ContactButton({ message }) {
 function OfferForm({ token, offer, config }) {
   const navigate = useNavigate()
   const { quote } = offer
-  const max = quote.max_tickets ?? 10
+  // At most 10, and no more than what is left under the total limit.
+  const max = Math.min(quote.max_tickets ?? 10, offer.tickets_left ?? 10)
+  const lastTickets = offer.tickets_left != null && offer.tickets_left < (quote.max_tickets ?? 10)
   const [tickets, setTickets] = useState(Math.min(offer.tickets, max))
   const [buyerName, setBuyerName] = useState(offer.name)
   const [buyerIdNumber, setBuyerIdNumber] = useState('')
@@ -182,6 +193,11 @@ function OfferForm({ token, offer, config }) {
             <strong className="font-black">{offer.tickets === 1 ? 'כרטיס אחד' : `${offer.tickets} כרטיסים`}</strong> -
             ואפשר לבחור כאן כמה שתרצו <Emoji>🎡</Emoji>
           </p>
+          {lastTickets && (
+            <p className="text-base font-black">
+              {max === 1 ? 'נשאר רק כרטיס אחד אחרון!' : `נשארו רק ${max} כרטיסים אחרונים!`} <Emoji>🔥</Emoji>
+            </p>
+          )}
           <p
             className={`inline-flex items-center gap-2 rounded-xl border-2 border-brand-black px-3 py-1 text-sm font-extrabold ${expired ? 'bg-brand-coral text-brand-white' : 'bg-brand-white'}`}
           >
