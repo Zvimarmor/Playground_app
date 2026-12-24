@@ -15,7 +15,7 @@
 --    again. That table is the ticket's path (from -> to, price, when).
 --  * Phones are never in the board itself; market_contact() gives one listing's
 --    phone when someone presses "talk to me".
---  * Listings expire 48 hours after posting unless renewed. No cron: the board
+--  * Listings expire 72 hours after posting unless renewed. No cron: the board
 --    just filters on expires_at.
 --  * Tables: RLS on, no grants; the site only goes through these functions.
 --    No realtime trigger on the listings, so the board adds no broadcast load.
@@ -44,8 +44,11 @@ create table if not exists public.market_listings (
   ticket_ids   uuid[] not null default '{}',
   manage_token uuid not null unique default gen_random_uuid(),
   status       text not null default 'active' check (status in ('active', 'done', 'removed')),
-  expires_at   timestamptz not null default now() + interval '48 hours'
+  expires_at   timestamptz not null default now() + interval '72 hours'
 );
+
+-- Posts last 72 hours (was 48 at first).
+alter table public.market_listings alter column expires_at set default now() + interval '72 hours';
 
 create index if not exists market_listings_active_idx on public.market_listings (kind, created_at) where status = 'active';
 -- One live "looking" post per phone.
@@ -297,7 +300,7 @@ begin
   -- Same phone looking already: update that post (and renew it).
   update public.market_listings
      set name = v_name, phone = v_phone, tickets = p_tickets,
-         updated_at = now(), expires_at = now() + interval '48 hours'
+         updated_at = now(), expires_at = now() + interval '72 hours'
    where kind = 'buy' and status = 'active' and phone_digits = v_digits
   returning * into v_listing;
 
@@ -377,7 +380,7 @@ begin
   end if;
 
   if p_action = 'renew' then
-    update public.market_listings set expires_at = now() + interval '48 hours', updated_at = now()
+    update public.market_listings set expires_at = now() + interval '72 hours', updated_at = now()
      where id = v_listing.id;
   else
     update public.market_listings set status = 'removed', updated_at = now()

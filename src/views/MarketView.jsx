@@ -311,7 +311,7 @@ function HowItWorks() {
         <li>• אפשר למכור רק כרטיס שקיים באמת - האתר בודק את זה מול ההזמנה.</li>
         <li>• המחיר: עד מה ששולם על הכרטיס, לא יותר.</li>
         <li>• כל כרטיס יכול לעבור דרך הלוח פעם אחת בלבד.</li>
-        <li>• מודעה מופיעה 48 שעות, ואפשר לחדש אותה.</li>
+        <li>• מודעה מופיעה 72 שעות, ואפשר לחדש אותה.</li>
         <li>• התשלום הוא ישירות בין הקונה למוכר/ת. הצוות לא מתווך בכסף ולא אחראי עליו.</li>
       </ul>
     </Card>
@@ -729,7 +729,7 @@ export default function MarketManageView() {
                 <div className="flex flex-wrap gap-2">
                   <Button variant="warning" busy={busy === 'renew'} onClick={() => act('renew')} className="flex-1">
                     <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                    חידוש ל-48 שעות
+                    חידוש ל-72 שעות
                   </Button>
                   <Button variant="ghost" onClick={() => setConfirmRemove(true)} className="flex-1">
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -808,7 +808,7 @@ function ListingStatus({ listing }) {
     return (
       <Badge tone="coral">
         <CalendarClock className="h-4 w-4" aria-hidden="true" />
-        עברו 48 שעות - המודעה לא מופיעה בלוח. אפשר לחדש
+        עברו 72 שעות - המודעה לא מופיעה בלוח. אפשר לחדש
       </Badge>
     )
   }
