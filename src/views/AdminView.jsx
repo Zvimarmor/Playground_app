@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import {
   BadgeCheck, Banknote, Calculator, ClipboardList, Download, FileText, HardHat, Hourglass, Images, LineChart, LogOut, Mail, MessageCircle,
   RefreshCw,
-  CheckCircle2, Receipt, Send, Ticket, TriangleAlert, Undo2, UserPlus, Users, XCircle,
+  CheckCircle2, Receipt, Send, Ticket, TriangleAlert, Undo2, UserPlus, XCircle,
 } from 'lucide-react'
 import {
   createOrder, createPaidOrder, fetchConfig, fetchWaitlist, fetchOrdersWithTickets, fetchTiers, issueReceipt, recordCreditFailure, recordReceiptFailure,
@@ -13,7 +13,8 @@ import {
   STATUS_LABELS, TICKET_TYPE_LIST, TICKET_TYPES, formatDateTime, formatMoney, formatMoneyPrecise, isValidEmail, isValidIsraeliId,
   isValidPhone, localPhone, whatsappUrl,
 } from '../lib/format'
-import { ADVERTISED_CAPACITY, OPEN_ENDED_CAPACITY, resolveActiveTier, soldByTierFromOrders } from '../lib/tiers'
+import { OPEN_ENDED_CAPACITY, resolveActiveTier, soldByTierFromOrders } from '../lib/tiers'
+import { EVENT } from '../lib/event'
 import { downloadCsv } from '../lib/csv'
 import { usePinGate } from '../hooks/usePinGate'
 import PinGate from '../components/PinGate'
@@ -50,6 +51,7 @@ function Dashboard({ pin, onLock, onPinError }) {
   const [cancelTarget, setCancelTarget] = useState(null)
   const [showPace, setShowPace] = useState(false)
   const [showWaitlist, setShowWaitlist] = useState(false)
+  const [showTeam, setShowTeam] = useState(false)
   const [receiptBusyId, setReceiptBusyId] = useState(null)
   // Its own banner: load() clears `error` on every refresh, and this must stay until read.
   const [receiptNotice, setReceiptNotice] = useState(null)
@@ -76,23 +78,36 @@ function Dashboard({ pin, onLock, onPinError }) {
 
   const metrics = useMemo(() => {
     if (!data) return null
-    const live = data.orders.filter((order) => order.payment_status !== 'cancelled')
-    const paid = data.orders.filter((order) => order.payment_status === 'paid')
-    const pending = data.orders.filter((order) => order.payment_status === 'pending')
+    // The team (helpers + orders entered by hand) is kept apart: only behind the "צוות" button.
+    const guestOrders = data.orders.filter((order) => !isTeamOrder(order))
+    const teamOrders = data.orders.filter(isTeamOrder)
+    const live = guestOrders.filter((order) => order.payment_status !== 'cancelled')
+    const paid = guestOrders.filter((order) => order.payment_status === 'paid')
+    const pending = guestOrders.filter((order) => order.payment_status === 'pending')
     const paidTickets = paid.flatMap((order) => order.tickets ?? [])
     const countTickets = (orders) => orders.reduce((sum, order) => sum + order.tickets_count, 0)
-    // Staff/helper tickets sit outside the public capacity, same as sold_count().
-    const sold = countTickets(live.filter((order) => !order.is_manual))
-    const manual = countTickets(live.filter((order) => order.is_manual))
-    // Free helper tickets would drag the average down, so only paid public orders count.
-    const paidPublic = paid.filter((order) => !order.is_manual)
+    const sold = countTickets(live)
+    const liveTeam = teamOrders.filter((order) => order.payment_status !== 'cancelled')
+    const teamTickets = liveTeam.flatMap((order) => order.tickets ?? [])
+    const paidPublic = paid
     const paidPublicTickets = countTickets(paidPublic)
     const paidPublicRevenue = paidPublic.reduce((sum, order) => sum + Number(order.total_amount), 0)
     return {
       sold,
-      manual,
-      total: sold + manual,
-      paidRevenue: paid.reduce((sum, order) => sum + Number(order.total_amount), 0),
+      guestOrders,
+      teamOrders,
+      team: {
+        helpers: countTickets(liveTeam.filter((order) => order.is_manual)),
+        paidByHand: countTickets(liveTeam.filter((order) => !order.is_manual)),
+        revenue: liveTeam
+          .filter((order) => order.payment_status === 'paid')
+          .reduce((sum, order) => sum + Number(order.total_amount), 0),
+        checkedIn: teamTickets.filter((ticket) => ticket.is_checked_in).length,
+      },
+      // All money received, the team's payments included.
+      paidRevenue: data.orders
+        .filter((order) => order.payment_status === 'paid')
+        .reduce((sum, order) => sum + Number(order.total_amount), 0),
       paidPublicTickets,
       averagePrice: paidPublicTickets > 0 ? paidPublicRevenue / paidPublicTickets : 0,
       pendingRevenue: pending.reduce((sum, order) => sum + Number(order.total_amount), 0),
@@ -231,10 +246,10 @@ function Dashboard({ pin, onLock, onPinError }) {
     setCancelTarget(null)
   }
 
-  const exportCsv = () => {
+  const exportCsv = (orders = metrics.guestOrders, name = 'attendees') => {
     // One row per attendee on every order that wasn't cancelled. A group order's
     // price is split evenly, so each guest on a 280 quad shows 70.
-    const rows = data.orders
+    const rows = orders
       .filter((order) => order.payment_status !== 'cancelled')
       .flatMap((order) =>
         (order.tickets ?? []).map((ticket) => [
@@ -254,7 +269,7 @@ function Dashboard({ pin, onLock, onPinError }) {
         ])
       )
     downloadCsv(
-      `attendees-${new Date().toISOString().slice(0, 10)}.csv`,
+      `${name}-${new Date().toISOString().slice(0, 10)}.csv`,
       ['שם', 'טלפון', 'נכנס למסיבה', 'שעת כניסה', 'מחיר ששולם (₪)', 'סוג כרטיס', 'סטטוס תשלום', 'שם הרוכש',
         'ת"ז רוכש', 'אימייל רוכש', 'מספר קבלה'],
       rows
@@ -290,7 +305,11 @@ function Dashboard({ pin, onLock, onPinError }) {
               <LineChart className="h-4 w-4" />
               קצב מכירות
             </Button>
-            <Button variant="ghost" onClick={exportCsv}>
+            <Button variant="ghost" onClick={() => setShowTeam(!showTeam)} aria-expanded={showTeam}>
+              <HardHat className="h-4 w-4" />
+              צוות ({metrics.team.helpers + metrics.team.paidByHand})
+            </Button>
+            <Button variant="ghost" onClick={() => exportCsv()}>
               <Download className="h-4 w-4" />
               ייצוא CSV
             </Button>
@@ -325,15 +344,11 @@ function Dashboard({ pin, onLock, onPinError }) {
           <Metric
             tone="lime"
             icon={Ticket}
-            label="כרטיסים שנמכרו"
-            value={
-              <span dir="ltr">
-                {metrics.sold} / {data.config?.total_cap ?? data.config?.sales_cap ?? ADVERTISED_CAPACITY}
-              </span>
-            }
+            label="כרטיסים שנמכרו באתר"
+            value={metrics.sold}
             hint={
-              data.config?.total_cap != null && metrics.sold >= data.config.total_cap
-                ? `הגענו ל-${data.config.total_cap}: אין יותר מכירה באתר ובלינקים (אפשר עדיין להוסיף ידנית)`
+              data.config?.sales_paused && EVENT.pausedMode === 'soldout'
+                ? 'כל הכרטיסים נמכרו - המכירה באתר סגורה'
                 : data.config?.sales_paused
                 ? 'המכירה באתר עצורה ידנית - מוצגת רשימת המתנה (אפשר עדיין להוסיף ידנית)'
                 : data.config?.sales_cap != null && metrics.sold >= data.config.sales_cap
@@ -356,20 +371,6 @@ function Dashboard({ pin, onLock, onPinError }) {
             }
           />
           <Metric
-            tone="white"
-            icon={HardHat}
-            label="כרטיסי הלפר"
-            value={metrics.manual}
-            hint={`לא נספרים ב-${ADVERTISED_CAPACITY}`}
-          />
-          <Metric
-            tone="black"
-            icon={Users}
-            label="סה״כ מוזמנים ברחבה"
-            value={metrics.total}
-            hint={`${metrics.sold} משלמים + ${metrics.manual} הלפרים`}
-          />
-          <Metric
             tone="yellow"
             icon={Banknote}
             label='סה"כ הכנסות מאושרות'
@@ -388,7 +389,7 @@ function Dashboard({ pin, onLock, onPinError }) {
             icon={Calculator}
             label="מחיר ממוצע לכרטיס"
             value={formatMoneyPrecise(metrics.averagePrice)}
-            hint={`לפי ${metrics.paidPublicTickets} כרטיסים ששולמו, ללא הלפרים`}
+            hint={`לפי ${metrics.paidPublicTickets} כרטיסים ששולמו באתר`}
           />
         </section>
 
@@ -403,8 +404,30 @@ function Dashboard({ pin, onLock, onPinError }) {
 
         <ManualEntry pin={pin} onCreated={load} onReceipt={runReceipt} onPinError={onPinError} />
 
+        {showTeam && (
+          <TeamSection
+            team={metrics.team}
+            guests={metrics.sold}
+            onExport={() => exportCsv(metrics.teamOrders, 'team')}
+            onClose={() => setShowTeam(false)}
+          >
+            <AllOrders
+              title="הזמנות הצוות"
+              orders={metrics.teamOrders}
+              busyOrderId={busyOrderId}
+              receiptBusyId={receiptBusyId}
+              eventName={data.config?.event_name}
+              onCancel={setCancelTarget}
+              onReceipt={runReceipt}
+              onMarkManual={markManual}
+              onCredit={runCredit}
+              onMarkCreditManual={markCreditManual}
+            />
+          </TeamSection>
+        )}
+
         <AllOrders
-          orders={data.orders}
+          orders={metrics.guestOrders}
           busyOrderId={busyOrderId}
           receiptBusyId={receiptBusyId}
           eventName={data.config?.event_name}
@@ -416,7 +439,7 @@ function Dashboard({ pin, onLock, onPinError }) {
         />
       </div>
 
-      {showPace && <SalesPace orders={data.orders} onClose={() => setShowPace(false)} />}
+      {showPace && <SalesPace orders={metrics.guestOrders} onClose={() => setShowPace(false)} />}
       {showWaitlist && (
         <WaitlistPanel
           entries={data.waitlist}
@@ -566,6 +589,40 @@ const PAYMENT_METHODS = { paybox: 'PayBox', bit: 'ביט', cash: 'מזומן', t
 /** Added from /admin and paid outside the site: counted, with money and a receipt. */
 const isPaidManually = (order) => order.source === 'manual' && !order.is_manual
 
+/** Helpers and orders entered by hand: the team. Off the door list and the counts; /admin shows them behind "צוות". */
+const isTeamOrder = (order) => order.is_manual || order.source === 'manual'
+
+function TeamSection({ team, guests, onExport, onClose, children }) {
+  return (
+    <section className="space-y-3 rounded-3xl border-[3px] border-brand-black bg-brand-cream p-4 shadow-brutal">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-black">צוות: הלפרים ומי שהוכנס ידנית</h2>
+        <div className="flex gap-2">
+          <Button variant="ghost" onClick={onExport} className="px-3 py-2">
+            <Download className="h-4 w-4" />
+            ייצוא CSV
+          </Button>
+          <Button variant="ghost" onClick={onClose} className="px-3 py-2">
+            סגירה
+          </Button>
+        </div>
+      </div>
+      <p className="text-sm font-bold leading-relaxed">
+        {team.helpers} הלפרים · {team.paidByHand} שולם ידנית ({formatMoney(team.revenue)}) · {team.checkedIn} סומנו
+        כנכנסו
+      </p>
+      <p className="text-sm font-bold leading-relaxed">
+        סה״כ על הגג: <strong>{guests + team.helpers + team.paidByHand}</strong> ({guests} אורחים מהאתר +{' '}
+        {team.helpers + team.paidByHand} צוות)
+      </p>
+      <p className="text-xs font-bold text-brand-black/60">
+        הצוות לא מופיע ברשימת הכניסה (/door) ולא בספירת הכרטיסים. הוספה ידנית חדשה תופיע כאן.
+      </p>
+      {children}
+    </section>
+  )
+}
+
 /**
  * Adding someone by hand, as one of two kinds:
  *  - הלפר: free, not counted in the 220, no receipt.
@@ -650,8 +707,8 @@ function ManualEntry({ pin, onCreated, onReceipt, onPinError }) {
           <Field label="מה זה?">
             <div className="grid gap-2 sm:grid-cols-2">
               {[
-                { key: 'helper', title: 'הלפר', hint: `לא שילם · לא נספר ב-${ADVERTISED_CAPACITY} · בלי קבלה` },
-                { key: 'paid', title: 'שולם ידנית', hint: `נספר ב-${ADVERTISED_CAPACITY} · הכסף נספר · יוצאת קבלה` },
+                { key: 'helper', title: 'הלפר', hint: 'לא שילם · בצוות, לא ברשימת הכניסה · בלי קבלה' },
+                { key: 'paid', title: 'שולם ידנית', hint: 'בצוות, לא ברשימת הכניסה · הכסף נספר · יוצאת קבלה' },
               ].map((option) => (
                 <button
                   key={option.key}
@@ -805,8 +862,8 @@ function ManualEntry({ pin, onCreated, onReceipt, onPinError }) {
 
           <p className="text-xs font-bold text-brand-black/60">
             {kind === 'paid'
-              ? `ייווצרו ${TICKET_TYPES[ticketType].count} כרטיסים בסטטוס "שולם". הם ייספרו ב-${ADVERTISED_CAPACITY}, הסכום ייכנס להכנסות, ותופק קבלה ב-SUMIT.`
-              : `ייווצרו ${TICKET_TYPES[ticketType].count} כרטיסי הלפר ללא עלות, בסטטוס "שולם". הם יופיעו ברשימת הכניסה ולא ייספרו ב-${ADVERTISED_CAPACITY}.`}
+              ? `ייווצרו ${TICKET_TYPES[ticketType].count} כרטיסים בסטטוס "שולם", בצוות (מוצגים רק בכפתור "צוות", לא ברשימת הכניסה). הסכום ייכנס להכנסות, ותופק קבלה ב-SUMIT.`
+              : `ייווצרו ${TICKET_TYPES[ticketType].count} כרטיסי הלפר ללא עלות, בצוות (מוצגים רק בכפתור "צוות", לא ברשימת הכניסה).`}
           </p>
 
           <ErrorBanner error={error} onDismiss={() => setError(null)} />
@@ -854,7 +911,7 @@ function GuestPills({ tickets, buyerPhone }) {
 }
 
 function AllOrders({
-  orders, busyOrderId, receiptBusyId, eventName, onCancel, onReceipt, onMarkManual, onCredit, onMarkCreditManual,
+  title = 'כל ההזמנות', orders, busyOrderId, receiptBusyId, eventName, onCancel, onReceipt, onMarkManual, onCredit, onMarkCreditManual,
 }) {
   const [onlyMissing, setOnlyMissing] = useState(false)
   // While its receipt / credit is being issued, an order is not "missing" one yet.
@@ -867,7 +924,9 @@ function AllOrders({
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle>כל ההזמנות ({orders.length})</SectionTitle>
+        <SectionTitle>
+          {title} ({orders.length})
+        </SectionTitle>
         <div className="flex flex-wrap gap-2" role="group" aria-label="סינון הזמנות">
           <button
             type="button"
