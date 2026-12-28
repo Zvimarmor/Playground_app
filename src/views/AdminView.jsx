@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  BadgeCheck, Banknote, Calculator, ClipboardList, Download, FileText, HardHat, Hourglass, Images, LineChart, LogOut, Mail, MessageCircle,
+  BadgeCheck, Banknote, Calculator, ClipboardList, Download, FileText, Hourglass, Images, LineChart, LogOut, Mail, MessageCircle,
   RefreshCw,
   CheckCircle2, Receipt, Send, Ticket, TriangleAlert, Undo2, UserPlus, XCircle,
 } from 'lucide-react'
@@ -51,7 +51,6 @@ function Dashboard({ pin, onLock, onPinError }) {
   const [cancelTarget, setCancelTarget] = useState(null)
   const [showPace, setShowPace] = useState(false)
   const [showWaitlist, setShowWaitlist] = useState(false)
-  const [showTeam, setShowTeam] = useState(false)
   const [receiptBusyId, setReceiptBusyId] = useState(null)
   // Its own banner: load() clears `error` on every refresh, and this must stay until read.
   const [receiptNotice, setReceiptNotice] = useState(null)
@@ -78,32 +77,20 @@ function Dashboard({ pin, onLock, onPinError }) {
 
   const metrics = useMemo(() => {
     if (!data) return null
-    // The team (helpers + orders entered by hand) is kept apart: only behind the "צוות" button.
+    // The team (helpers + orders entered by hand) stays in the database but is not shown here.
     const guestOrders = data.orders.filter((order) => !isTeamOrder(order))
-    const teamOrders = data.orders.filter(isTeamOrder)
     const live = guestOrders.filter((order) => order.payment_status !== 'cancelled')
     const paid = guestOrders.filter((order) => order.payment_status === 'paid')
     const pending = guestOrders.filter((order) => order.payment_status === 'pending')
     const paidTickets = paid.flatMap((order) => order.tickets ?? [])
     const countTickets = (orders) => orders.reduce((sum, order) => sum + order.tickets_count, 0)
     const sold = countTickets(live)
-    const liveTeam = teamOrders.filter((order) => order.payment_status !== 'cancelled')
-    const teamTickets = liveTeam.flatMap((order) => order.tickets ?? [])
     const paidPublic = paid
     const paidPublicTickets = countTickets(paidPublic)
     const paidPublicRevenue = paidPublic.reduce((sum, order) => sum + Number(order.total_amount), 0)
     return {
       sold,
       guestOrders,
-      teamOrders,
-      team: {
-        helpers: countTickets(liveTeam.filter((order) => order.is_manual)),
-        paidByHand: countTickets(liveTeam.filter((order) => !order.is_manual)),
-        revenue: liveTeam
-          .filter((order) => order.payment_status === 'paid')
-          .reduce((sum, order) => sum + Number(order.total_amount), 0),
-        checkedIn: teamTickets.filter((ticket) => ticket.is_checked_in).length,
-      },
       // All money received, the team's payments included.
       paidRevenue: data.orders
         .filter((order) => order.payment_status === 'paid')
@@ -305,10 +292,6 @@ function Dashboard({ pin, onLock, onPinError }) {
               <LineChart className="h-4 w-4" />
               קצב מכירות
             </Button>
-            <Button variant="ghost" onClick={() => setShowTeam(!showTeam)} aria-expanded={showTeam}>
-              <HardHat className="h-4 w-4" />
-              צוות ({metrics.team.helpers + metrics.team.paidByHand})
-            </Button>
             <Button variant="ghost" onClick={() => exportCsv()}>
               <Download className="h-4 w-4" />
               ייצוא CSV
@@ -403,28 +386,6 @@ function Dashboard({ pin, onLock, onPinError }) {
         <MarketAdmin pin={pin} version={data.orders} onPinError={onPinError} />
 
         <ManualEntry pin={pin} onCreated={load} onReceipt={runReceipt} onPinError={onPinError} />
-
-        {showTeam && (
-          <TeamSection
-            team={metrics.team}
-            guests={metrics.sold}
-            onExport={() => exportCsv(metrics.teamOrders, 'team')}
-            onClose={() => setShowTeam(false)}
-          >
-            <AllOrders
-              title="הזמנות הצוות"
-              orders={metrics.teamOrders}
-              busyOrderId={busyOrderId}
-              receiptBusyId={receiptBusyId}
-              eventName={data.config?.event_name}
-              onCancel={setCancelTarget}
-              onReceipt={runReceipt}
-              onMarkManual={markManual}
-              onCredit={runCredit}
-              onMarkCreditManual={markCreditManual}
-            />
-          </TeamSection>
-        )}
 
         <AllOrders
           orders={metrics.guestOrders}
@@ -589,39 +550,8 @@ const PAYMENT_METHODS = { paybox: 'PayBox', bit: 'ביט', cash: 'מזומן', t
 /** Added from /admin and paid outside the site: counted, with money and a receipt. */
 const isPaidManually = (order) => order.source === 'manual' && !order.is_manual
 
-/** Helpers and orders entered by hand: the team. Off the door list and the counts; /admin shows them behind "צוות". */
+/** Helpers and orders entered by hand: the team. Kept in the database, shown nowhere on the site. */
 const isTeamOrder = (order) => order.is_manual || order.source === 'manual'
-
-function TeamSection({ team, guests, onExport, onClose, children }) {
-  return (
-    <section className="space-y-3 rounded-3xl border-[3px] border-brand-black bg-brand-cream p-4 shadow-brutal">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-black">צוות: הלפרים ומי שהוכנס ידנית</h2>
-        <div className="flex gap-2">
-          <Button variant="ghost" onClick={onExport} className="px-3 py-2">
-            <Download className="h-4 w-4" />
-            ייצוא CSV
-          </Button>
-          <Button variant="ghost" onClick={onClose} className="px-3 py-2">
-            סגירה
-          </Button>
-        </div>
-      </div>
-      <p className="text-sm font-bold leading-relaxed">
-        {team.helpers} הלפרים · {team.paidByHand} שולם ידנית ({formatMoney(team.revenue)}) · {team.checkedIn} סומנו
-        כנכנסו
-      </p>
-      <p className="text-sm font-bold leading-relaxed">
-        סה״כ על הגג: <strong>{guests + team.helpers + team.paidByHand}</strong> ({guests} אורחים מהאתר +{' '}
-        {team.helpers + team.paidByHand} צוות)
-      </p>
-      <p className="text-xs font-bold text-brand-black/60">
-        הצוות לא מופיע ברשימת הכניסה (/door) ולא בספירת הכרטיסים. הוספה ידנית חדשה תופיע כאן.
-      </p>
-      {children}
-    </section>
-  )
-}
 
 /**
  * Adding someone by hand, as one of two kinds:
@@ -707,8 +637,8 @@ function ManualEntry({ pin, onCreated, onReceipt, onPinError }) {
           <Field label="מה זה?">
             <div className="grid gap-2 sm:grid-cols-2">
               {[
-                { key: 'helper', title: 'הלפר', hint: 'לא שילם · בצוות, לא ברשימת הכניסה · בלי קבלה' },
-                { key: 'paid', title: 'שולם ידנית', hint: 'בצוות, לא ברשימת הכניסה · הכסף נספר · יוצאת קבלה' },
+                { key: 'helper', title: 'הלפר', hint: 'לא שילם · לא מוצג באתר ולא ברשימת הכניסה · בלי קבלה' },
+                { key: 'paid', title: 'שולם ידנית', hint: 'לא מוצג באתר ולא ברשימת הכניסה · הכסף נספר · יוצאת קבלה' },
               ].map((option) => (
                 <button
                   key={option.key}
@@ -862,8 +792,8 @@ function ManualEntry({ pin, onCreated, onReceipt, onPinError }) {
 
           <p className="text-xs font-bold text-brand-black/60">
             {kind === 'paid'
-              ? `ייווצרו ${TICKET_TYPES[ticketType].count} כרטיסים בסטטוס "שולם", בצוות (מוצגים רק בכפתור "צוות", לא ברשימת הכניסה). הסכום ייכנס להכנסות, ותופק קבלה ב-SUMIT.`
-              : `ייווצרו ${TICKET_TYPES[ticketType].count} כרטיסי הלפר ללא עלות, בצוות (מוצגים רק בכפתור "צוות", לא ברשימת הכניסה).`}
+              ? `ייווצרו ${TICKET_TYPES[ticketType].count} כרטיסים בסטטוס "שולם", נשמרים במערכת אבל לא מוצגים באתר ולא ברשימת הכניסה. הסכום ייכנס להכנסות, ותופק קבלה ב-SUMIT.`
+              : `ייווצרו ${TICKET_TYPES[ticketType].count} כרטיסי הלפר ללא עלות, נשמרים במערכת אבל לא מוצגים באתר ולא ברשימת הכניסה.`}
           </p>
 
           <ErrorBanner error={error} onDismiss={() => setError(null)} />
