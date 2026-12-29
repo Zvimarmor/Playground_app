@@ -28,11 +28,13 @@ const COUNT_KEY = 'playground-notify-count'
 const between = (min, max) => (min + Math.random() * (max - min)) * 1000
 const clock = (seconds) => (seconds >= 60 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} דק׳` : `${seconds} שנ׳`)
 
+// Same content in each: the new venue (not מוסללה), hours and tickets unchanged,
+// a refund if they want one until Wednesday evening, and how to find it in Waze.
 const messages = (first) => [
-  `היי ${first}! 🎡 עדכון חשוב לסילבסטר של הפלייגראונד: עברנו מקום! 🎭 המסיבה תהיה ב${EVENT.venueFull}. אותו תאריך ואותן שעות, והכרטיס שלך תקף כרגיל ✨ קיבלת? 🙏`,
-  `${first}, מה קורה? 😊 רק מעדכנים: מסיבת הסילבסטר עוברת ל${EVENT.venue} בירושלים 🎭 חמישי 31.12, 21:30. לא צריך לעשות כלום, הכרטיס בתוקף. נתראה על הרחבה 🪩`,
-  `היי ${first}! שינוי קטן ושמח 🎉 הסילבסטר של הפלייגראונד יתקיים ב${EVENT.venueFull}. השעות והכרטיסים נשארים אותו דבר. בוויז מחפשים "${EVENT.venue}" 💃`,
-  `${first} היי! 🎭 חשוב לדעת לפני חמישי: המסיבה עברה ל${EVENT.venue} בירושלים. 31.12 מ-21:30, הכרטיס שלך תקף. אשמח לאישור שראית 🙏`,
+  `היי ${first}! שינוי קטן ושמח 🎉 הסילבסטר של הפלייגראונד יתקיים ב${EVENT.venueFull} (ולא במוסללה). השעות והכרטיסים נשארים אותו דבר. אם בא לך לבטל ולקבל החזר אנחנו נבין, רק עד רביעי בערב 🙏🫶\nבוויז מחפשים "${EVENT.venue}" 💃`,
+  `היי ${first}! 🎡 עדכון חשוב לסילבסטר של הפלייגראונד: עברנו מקום! המסיבה תהיה ב${EVENT.venueFull} ולא במוסללה 🎭 אותן שעות, והכרטיס שלך תקף כרגיל ✨ ואם מעדיפים לבטל ולקבל החזר - אפשר עד רביעי בערב, ונבין לגמרי 🫶\nבוויז: "${EVENT.venue}" 📍`,
+  `${first}, מה קורה? 😊 רק מעדכנים שהסילבסטר עובר מהמוסללה ל${EVENT.venue} בירושלים 🎭 חמישי 31.12, אותן שעות ואותם כרטיסים. אם זה לא מסתדר ובא לך החזר - פשוט כתבו לנו עד רביעי בערב 🙏\nבוויז מחפשים "${EVENT.venue}". נתראה על הרחבה 🪩`,
+  `${first} היי! 🎉 שינוי מיקום לסילבסטר של הפלייגראונד: במקום המוסללה, נחגוג ב${EVENT.venueFull} 🎭 השעות לא משתנות והכרטיס בתוקף. רוצה לבטל ולקבל החזר? אין בעיה, עד רביעי בערב 🫶\nבוויז: "${EVENT.venue}" 💃`,
 ]
 
 /** Local digits (0521234567), so +972 / 972 / 0 forms of one number are one person. */
@@ -262,7 +264,7 @@ function Notify({ pin, onPinError }) {
                       </a>
                     )}
                   </div>
-                  <p className="break-words rounded-xl bg-brand-black/5 p-2 text-xs font-bold leading-relaxed text-brand-black/70">{text}</p>
+                  <p className="whitespace-pre-line break-words rounded-xl bg-brand-black/5 p-2 text-xs font-bold leading-relaxed text-brand-black/70">{text}</p>
                 </Card>
               </li>
             )
