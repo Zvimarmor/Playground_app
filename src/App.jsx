@@ -6,6 +6,8 @@ import FindPhotosView from './views/FindPhotosView'
 import PhotosAdminView from './views/PhotosAdminView'
 import ExpensesView from './views/ExpensesView'
 import OfferView from './views/OfferView'
+import DirectLinkView from './views/DirectLinkView'
+import DirectLinksView from './views/DirectLinksView'
 import LegalView from './views/LegalView'
 import MarketManageView from './views/MarketView'
 import { isConfigured } from './lib/supabase'
@@ -21,8 +23,10 @@ export default function App() {
       <Route path="/admin" element={<AdminView />} />
       <Route path="/admin/photos" element={<PhotosAdminView />} />
       <Route path="/admin/expenses" element={<ExpensesView />} />
+      <Route path="/admin/links" element={<DirectLinksView />} />
       <Route path="/find-photos" element={<FindPhotosView />} />
       <Route path="/offer/:token" element={<OfferView />} />
+      <Route path="/link/:token" element={<DirectLinkView />} />
       <Route path="/market/:token" element={<MarketManageView />} />
       <Route path="/terms" element={<LegalView page="terms" />} />
       <Route path="/privacy" element={<LegalView page="privacy" />} />

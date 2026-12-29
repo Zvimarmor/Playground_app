@@ -518,3 +518,35 @@ export const fetchAdminMarket = async (pin) => unwrap(await supabase.rpc('admin_
 
 export const removeListingAsAdmin = async (pin, id) =>
   unwrap(await supabase.rpc('admin_remove_listing', { p_pin: pin, p_id: id }))
+
+/*
+ * Personal links (/admin/links): an admin makes a link for someone by name
+ * and phone, open for `hours`, and sends it by hand. The person orders as
+ * many tickets as they want (up to what is left under the total limit) at
+ * the link's price, and pays in PayBox like any site order.
+ */
+export const fetchDirectLinks = async (pin) => unwrap(await supabase.rpc('admin_direct_links', { p_pin: pin }))
+
+export const createDirectLink = async (pin, { name, phone, hours }) =>
+  unwrap(await supabase.rpc('admin_create_direct_link', { p_pin: pin, p_name: name, p_phone: phone, p_hours: hours }))
+
+export const removeDirectLink = async (pin, id) =>
+  unwrap(await supabase.rpc('admin_remove_direct_link', { p_pin: pin, p_id: id }))
+
+/** state: 'open' | 'expired' | 'used' | 'soldout' | 'invalid'; when open also name, expires_at, price, tickets_left. */
+export const fetchDirectLink = async (token) => unwrap(await supabase.rpc('get_direct_link', { p_token: token }))
+
+export async function claimDirectLink(token, { tickets, buyerName, buyerIdNumber, buyerEmail, guestNames, guestPhones }) {
+  const { order, tier_name: tierName } = unwrap(
+    await supabase.rpc('claim_direct_link', {
+      p_token: token,
+      p_tickets: tickets,
+      p_buyer_name: buyerName,
+      p_buyer_id_number: buyerIdNumber,
+      p_buyer_email: buyerEmail,
+      p_guest_names: guestNames,
+      p_guest_phones: guestPhones,
+    })
+  )
+  return { order, tierName }
+}

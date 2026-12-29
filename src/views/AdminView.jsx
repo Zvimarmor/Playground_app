@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  BadgeCheck, Banknote, Calculator, ClipboardList, Download, FileText, HardHat, Hourglass, Images, LineChart, LogOut, Mail, MessageCircle,
+  BadgeCheck, Banknote, Calculator, ClipboardList, Download, FileText, HardHat, Hourglass, Images, LineChart, Link2, LogOut, Mail, MessageCircle,
   RefreshCw,
   CheckCircle2, Receipt, Send, Ticket, TriangleAlert, Undo2, UserPlus, Users, XCircle,
 } from 'lucide-react'
@@ -295,6 +295,15 @@ function Dashboard({ pin, onLock, onPinError }) {
               ייצוא CSV
             </Button>
             <Link
+              to="/admin/links"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-brand-black bg-brand-lime
+                px-4 py-3 text-sm font-extrabold shadow-brutal-sm transition-all active:translate-x-[2px]
+                active:translate-y-[2px] active:shadow-brutal-xs"
+            >
+              <Link2 className="h-4 w-4" />
+              קישורים אישיים
+            </Link>
+            <Link
               to="/admin/photos"
               className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-brand-black bg-brand-white
                 px-4 py-3 text-sm font-extrabold shadow-brutal-sm transition-all active:translate-x-[2px]
@@ -333,7 +342,7 @@ function Dashboard({ pin, onLock, onPinError }) {
             }
             hint={
               data.config?.total_cap != null && metrics.sold >= data.config.total_cap
-                ? `הגענו ל-${data.config.total_cap}: אין יותר מכירה באתר ובלינקים (אפשר עדיין להוסיף ידנית)`
+                ? `הגענו ל-${data.config.total_cap}: אין יותר מכירה - לא באתר, לא בלינקים ולא בשולם ידנית (רק הלפרים)`
                 : data.config?.sales_paused
                 ? 'המכירה באתר עצורה ידנית - מוצגת רשימת המתנה (אפשר עדיין להוסיף ידנית)'
                 : data.config?.sales_cap != null && metrics.sold >= data.config.sales_cap
@@ -360,7 +369,7 @@ function Dashboard({ pin, onLock, onPinError }) {
             icon={HardHat}
             label="כרטיסי הלפר"
             value={metrics.manual}
-            hint={`לא נספרים ב-${ADVERTISED_CAPACITY}`}
+            hint={`לא נספרים ב-${data.config?.total_cap ?? ADVERTISED_CAPACITY}`}
           />
           <Metric
             tone="black"
@@ -401,7 +410,7 @@ function Dashboard({ pin, onLock, onPinError }) {
 
         <MarketAdmin pin={pin} version={data.orders} onPinError={onPinError} />
 
-        <ManualEntry pin={pin} onCreated={load} onReceipt={runReceipt} onPinError={onPinError} />
+        <ManualEntry pin={pin} cap={data.config?.total_cap ?? ADVERTISED_CAPACITY} onCreated={load} onReceipt={runReceipt} onPinError={onPinError} />
 
         <AllOrders
           orders={data.orders}
@@ -572,7 +581,7 @@ const isPaidManually = (order) => order.source === 'manual' && !order.is_manual
  *  - שולם ידנית: paid outside the site - counted, its amount counts, and a
  *    receipt is issued (emailed if there is an address).
  */
-function ManualEntry({ pin, onCreated, onReceipt, onPinError }) {
+function ManualEntry({ pin, cap, onCreated, onReceipt, onPinError }) {
   const [kind, setKind] = useState('helper')
   const [amount, setAmount] = useState('')
   const [method, setMethod] = useState('')
@@ -650,8 +659,8 @@ function ManualEntry({ pin, onCreated, onReceipt, onPinError }) {
           <Field label="מה זה?">
             <div className="grid gap-2 sm:grid-cols-2">
               {[
-                { key: 'helper', title: 'הלפר', hint: `לא שילם · לא נספר ב-${ADVERTISED_CAPACITY} · בלי קבלה` },
-                { key: 'paid', title: 'שולם ידנית', hint: `נספר ב-${ADVERTISED_CAPACITY} · הכסף נספר · יוצאת קבלה` },
+                { key: 'helper', title: 'הלפר', hint: `לא שילם · לא נספר ב-${cap} · בלי קבלה` },
+                { key: 'paid', title: 'שולם ידנית', hint: `נספר ב-${cap} · הכסף נספר · יוצאת קבלה` },
               ].map((option) => (
                 <button
                   key={option.key}
@@ -805,8 +814,8 @@ function ManualEntry({ pin, onCreated, onReceipt, onPinError }) {
 
           <p className="text-xs font-bold text-brand-black/60">
             {kind === 'paid'
-              ? `ייווצרו ${TICKET_TYPES[ticketType].count} כרטיסים בסטטוס "שולם". הם ייספרו ב-${ADVERTISED_CAPACITY}, הסכום ייכנס להכנסות, ותופק קבלה ב-SUMIT.`
-              : `ייווצרו ${TICKET_TYPES[ticketType].count} כרטיסי הלפר ללא עלות, בסטטוס "שולם". הם יופיעו ברשימת הכניסה ולא ייספרו ב-${ADVERTISED_CAPACITY}.`}
+              ? `ייווצרו ${TICKET_TYPES[ticketType].count} כרטיסים בסטטוס "שולם". הם ייספרו ב-${cap}, הסכום ייכנס להכנסות, ותופק קבלה ב-SUMIT.`
+              : `ייווצרו ${TICKET_TYPES[ticketType].count} כרטיסי הלפר ללא עלות, בסטטוס "שולם". הם יופיעו ברשימת הכניסה ולא ייספרו ב-${cap}.`}
           </p>
 
           <ErrorBanner error={error} onDismiss={() => setError(null)} />
