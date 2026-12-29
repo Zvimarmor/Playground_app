@@ -141,7 +141,7 @@ function ThankYou() {
         <section className="rounded-2xl border-4 border-brand-black bg-brand-yellow p-8 text-center shadow-[8px_8px_0px_#000]">
           <h2 className="text-3xl font-black leading-tight">וואו, איזה מטורף היה! 🛝✨🪩</h2>
           <p className="mt-4 text-base font-bold leading-relaxed">
-            תודה לכל מי שבא/ה להרים, לרקוד ולהציף את הגג באנרגיות הכי טובות בעיר 🌅🍃
+            תודה לכל מי שבא/ה להרים, לרקוד ולהציף את הרחבה באנרגיות הכי טובות בעיר 🌅🍃
           </p>
           <p className="mt-4 text-lg font-black">היה פשוט מושלם. נתראה במסיבה הבאה! 😉🍺🎶</p>
         </section>
@@ -846,7 +846,7 @@ export function Confirmation({ confirmation, payboxUrl, onBack }) {
       <div className="mx-auto max-w-lg space-y-5 p-4 pb-16 sm:p-6">
         <BackButton onClick={onBack} />
         <div>
-          <EventHeader compact />
+          <EventHeader compact venueNote />
         </div>
 
         <Card className="space-y-4 text-center">

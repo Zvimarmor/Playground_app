@@ -4,7 +4,7 @@ import { CalendarClock, Clock, MessageCircle, PartyPopper, Ticket, User, Users }
 import { claimWaitlistOffer, fetchConfig, fetchWaitlistOffer } from '../lib/api'
 import { formatMoney, formatTime, timeLeftText, isValidEmail, isValidIsraeliId, isValidPhone } from '../lib/format'
 import { Button, Card, ErrorBanner, Field, FullPageSpinner, Sky, inputClass } from '../components/ui'
-import EventHeader from '../components/EventHeader'
+import EventHeader, { VenueReminder } from '../components/EventHeader'
 import { EVENT } from '../lib/event'
 import { Confirmation, Emoji, Notice, StepButton, WhatsAppLink } from './CustomerView'
 import { ConsentNote, LegalLinks } from './LegalView'
@@ -337,6 +337,7 @@ function OfferForm({ token, offer, config }) {
               </span>
               <span className="text-2xl font-black">{formatMoney(total)}</span>
             </div>
+            <VenueReminder className="mb-3" />
             <p className="mb-3 text-xs font-bold leading-relaxed text-brand-black/70">
               בשלב הבא תשלמו בפייבוקס. חשוב להעביר בדיוק את הסכום הזה - העברה בסכום אחר לא תאושר.
             </p>

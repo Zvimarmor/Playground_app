@@ -14,10 +14,15 @@ export const EVENT = {
   // null shows "יפורסם בקרוב".
   time: '21:30 - 04:30',
   // The Hebrew name, and the latin line under it.
-  venue: 'הגג של מוסללה',
-  venueArea: 'MUSLALA ROOFTOP',
+  venue: 'תיאטרון הקרון',
+  venueArea: 'TRAIN THEATER',
   // One line, for the small chips: venue + area in Hebrew.
-  venueFull: 'הגג של מוסללה, ירושלים',
+  venueFull: 'תיאטרון הקרון, ירושלים',
+  // The venue changed after tickets were sold (was הגג של מוסללה): every
+  // buyer-facing page shows a "we moved" sticker. false hides it.
+  venueMoved: true,
+  // Opens Waze on the venue (a search, so it never points at a wrong address).
+  venueWaze: `https://waze.com/ul?q=${encodeURIComponent('תיאטרון הקרון ירושלים')}&navigate=yes`,
   city: 'ירושלים',
   // Flip to true after the party: / then shows the thank-you page instead of sales.
   isOver: false,

@@ -1,4 +1,4 @@
-import { CalendarDays, Clock, MapPin } from 'lucide-react'
+import { CalendarDays, Clock, MapPin, Navigation } from 'lucide-react'
 import { EVENT } from '../lib/event'
 import logoUrl from '../assets/playground-logo.webp'
 import heroUrl from '../assets/playground-hero.webp'
@@ -27,7 +27,7 @@ function Logo({ className = '' }) {
  * type, the merry-go-round and the date and venue under it. `compact` keeps
  * the wordmark and three chips, for the staff views and the confirmation.
  */
-export default function EventHeader({ compact = false }) {
+export default function EventHeader({ compact = false, venueNote = false }) {
   if (compact) {
     return (
       <header className="@container">
@@ -46,6 +46,7 @@ export default function EventHeader({ compact = false }) {
             {EVENT.venueFull}
           </Badge>
         </div>
+        {venueNote && <VenueMoved className="mt-4" />}
       </header>
     )
   }
@@ -57,7 +58,60 @@ export default function EventHeader({ compact = false }) {
       <Lineup />
       <Hero />
       <DateAndPlace />
+      <VenueMoved className="mt-5" />
     </header>
+  )
+}
+
+/**
+ * The "we moved" sticker (EVENT.venueMoved): the new venue, big and happy,
+ * and a Waze button. Not shown once the flag is off.
+ */
+export function VenueMoved({ className = '' }) {
+  if (!EVENT.venueMoved) return null
+  return (
+    <aside
+      aria-label="המסיבה עברה מקום"
+      className={`relative rotate-[-1.5deg] rounded-3xl border-[3px] border-brand-black bg-brand-pink p-4 text-center
+        text-brand-black shadow-brutal ${className}`}
+    >
+      <span
+        className="absolute -top-4 right-4 rotate-[6deg] rounded-xl border-2 border-brand-black bg-brand-yellow px-2.5 py-0.5
+          text-sm font-black shadow-brutal-xs"
+      >
+        חדש! ✨
+      </span>
+      <p className="text-2xl font-black leading-tight">
+        <span aria-hidden="true">🎭 </span>עברנו מקום!<span aria-hidden="true"> 🎉</span>
+      </p>
+      <p className="mt-1 text-base font-black">המיקום החדש של המסיבה:</p>
+      <p className="mt-1.5 inline-block rounded-xl border-2 border-brand-black bg-brand-white px-3 py-1 text-xl font-black leading-snug">
+        {EVENT.venueFull}
+      </p>
+      <p className="mt-2 text-sm font-bold">אותו תאריך, אותן שעות, אותם כרטיסים - רק כתובת חדשה 💃🕺</p>
+      <a
+        href={EVENT.venueWaze}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mt-3 inline-flex items-center gap-2 rounded-2xl border-2 border-brand-black bg-brand-white px-4 py-2
+          text-sm font-black shadow-brutal-xs active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
+      >
+        <Navigation className="h-4 w-4" aria-hidden="true" />
+        ניווט בוויז
+      </a>
+    </aside>
+  )
+}
+
+/** One line for the order forms and the confirmation: where the party is. */
+export function VenueReminder({ className = '' }) {
+  if (!EVENT.venueMoved) return null
+  return (
+    <p
+      className={`rounded-xl border-2 border-brand-black bg-brand-pink px-3 py-2 text-center text-sm font-black ${className}`}
+    >
+      <span aria-hidden="true">📍 </span>שימו לב: המסיבה ב{EVENT.venueFull}!<span aria-hidden="true"> 🎭</span>
+    </p>
   )
 }
 
