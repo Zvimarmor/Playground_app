@@ -295,6 +295,15 @@ function Dashboard({ pin, onLock, onPinError }) {
               ייצוא CSV
             </Button>
             <Link
+              to="/admin/notify"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-brand-black bg-brand-whatsapp
+                px-4 py-3 text-sm font-extrabold shadow-brutal-sm transition-all active:translate-x-[2px]
+                active:translate-y-[2px] active:shadow-brutal-xs"
+            >
+              <MessageCircle className="h-4 w-4" />
+              הודעת שינוי מקום
+            </Link>
+            <Link
               to="/admin/links"
               className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-brand-black bg-brand-lime
                 px-4 py-3 text-sm font-extrabold shadow-brutal-sm transition-all active:translate-x-[2px]

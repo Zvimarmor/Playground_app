@@ -550,3 +550,9 @@ export async function claimDirectLink(token, { tickets, buyerName, buyerIdNumber
   )
   return { order, tierName }
 }
+
+/* Venue-change message (/admin/notify): which phones were sent to, shared between admins. */
+export const fetchNotifySent = async (pin) => unwrap(await supabase.rpc('admin_notify_sent', { p_pin: pin }))
+
+export const markNotified = async (pin, phoneDigits, sent) =>
+  unwrap(await supabase.rpc('admin_mark_notified', { p_pin: pin, p_phone_digits: phoneDigits, p_sent: sent }))
