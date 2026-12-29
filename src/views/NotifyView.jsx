@@ -12,13 +12,21 @@ import { BackButton, Badge, Button, Card, ErrorBanner, FullPageSpinner, Sky, inp
  * on a ticket of an order that is not cancelled, once. "שליחה בוואטסאפ"
  * opens the chat with the message typed in (four wordings in turn, with the
  * first name); a person taps send in WhatsApp. After each one the buttons
- * wait a random 45-120 seconds, so the number is not flagged for spam. Who
+ * wait a random 15-30 seconds, and after every 10 a 5-8 minute break, so
+ * the number is not flagged for spam. Who
  * was sent to is kept in the database (notify_sent), shared between admins.
  */
 
-const WAIT_MIN = 45
-const WAIT_MAX = 120
+// A short random wait between messages, and a longer break after every BATCH.
+const WAIT_MIN = 15
+const WAIT_MAX = 30
+const BATCH = 10
+const BREAK_MIN = 5 * 60
+const BREAK_MAX = 8 * 60
 const WAIT_KEY = 'playground-notify-wait'
+const COUNT_KEY = 'playground-notify-count'
+const between = (min, max) => (min + Math.random() * (max - min)) * 1000
+const clock = (seconds) => (seconds >= 60 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} דק׳` : `${seconds} שנ׳`)
 
 const messages = (first) => [
   `היי ${first}! 🎡 עדכון חשוב לסילבסטר של הפלייגראונד: עברנו מקום! 🎭 המסיבה תהיה ב${EVENT.venueFull}. אותו תאריך ואותן שעות, והכרטיס שלך תקף כרגיל ✨ קיבלת? 🙏`,
@@ -53,6 +61,7 @@ function Notify({ pin, onPinError }) {
   const [query, setQuery] = useState('')
   const [showSent, setShowSent] = useState(false)
   const [waitUntil, setWaitUntil] = useState(() => Number(localStorage.getItem(WAIT_KEY)) || 0)
+  const [onBreak, setOnBreak] = useState(false)
   const [now, setNow] = useState(() => Date.now())
 
   const fail = useCallback((err) => {
@@ -123,8 +132,13 @@ function Notify({ pin, onPinError }) {
     .filter((person) => !q || person.name.includes(q) || person.key.includes(digitsOnly(q) || '\u0000'))
 
   const onSend = async (person) => {
-    const until = Date.now() + (WAIT_MIN + Math.random() * (WAIT_MAX - WAIT_MIN)) * 1000
+    // Messages sent since the last break, kept across reloads.
+    const count = (Number(localStorage.getItem(COUNT_KEY)) || 0) + 1
+    const rest = count >= BATCH
+    localStorage.setItem(COUNT_KEY, String(rest ? 0 : count))
+    const until = Date.now() + (rest ? between(BREAK_MIN, BREAK_MAX) : between(WAIT_MIN, WAIT_MAX))
     localStorage.setItem(WAIT_KEY, String(until))
+    setOnBreak(rest)
     setWaitUntil(until)
     setSent((map) => ({ ...map, [person.key]: new Date().toISOString() }))
     try {
@@ -159,7 +173,7 @@ function Notify({ pin, onPinError }) {
           </h1>
           <p className="text-sm font-bold leading-relaxed text-brand-black/70">
             לוחצים "שליחה בוואטסאפ", הצ'אט נפתח עם ההודעה כתובה, ושולחים בוואטסאפ. אחרי כל הודעה יש המתנה קצרה
-            ({WAIT_MIN}-{WAIT_MAX} שניות) כדי שוואטסאפ לא יחסום. כדאי לא יותר מ-30-40 הודעות בשעה. מה שנשלח נשמר לכל
+            ({WAIT_MIN}-{WAIT_MAX} שניות), ואחרי כל {BATCH} הודעות הפסקה של 5-8 דקות, כדי שוואטסאפ לא יחסום. מה שנשלח נשמר לכל
             המנהלים.
           </p>
           <div className="flex flex-wrap items-center gap-2">
@@ -169,7 +183,7 @@ function Notify({ pin, onPinError }) {
             {waiting > 0 && (
               <Badge tone="yellow">
                 <Hourglass className="h-4 w-4" />
-                ההודעה הבאה בעוד {waiting} שניות
+                {onBreak || waiting > WAIT_MAX ? `הפסקה קצרה ☕ ממשיכים בעוד ${clock(waiting)}` : `ההודעה הבאה בעוד ${clock(waiting)}`}
               </Badge>
             )}
           </div>
@@ -232,7 +246,7 @@ function Notify({ pin, onPinError }) {
                     ) : waiting > 0 ? (
                       <span className="rounded-2xl border-2 border-brand-black/40 bg-brand-white px-4 py-3 text-sm font-extrabold text-brand-black/50">
                         <Hourglass className="ml-1 inline h-4 w-4" />
-                        עוד {waiting} שנ׳
+                        עוד {clock(waiting)}
                       </span>
                     ) : (
                       <a
