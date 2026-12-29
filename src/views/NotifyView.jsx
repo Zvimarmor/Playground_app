@@ -37,6 +37,11 @@ const messages = (first) => [
   `${first} היי! 🎉 שינוי מיקום לסילבסטר של הפלייגראונד: במקום המוסללה, נחגוג ב${EVENT.venueFull} 🎭 השעות לא משתנות והכרטיס בתוקף. רוצה לבטל ולקבל החזר? אין בעיה, עד רביעי בערב 🫶\nבוויז: "${EVENT.venue}" 💃`,
 ]
 
+// The venue change went live then (commit 7630ad9 at 18:33 plus a few minutes
+// for the deploy). Whoever ordered only after it saw the new venue on the
+// site, so they get no message; a phone with an earlier order still does.
+const VENUE_LIVE_AT = new Date('2026-12-29T18:38:51+02:00').getTime()
+
 /** Local digits (0521234567), so +972 / 972 / 0 forms of one number are one person. */
 const phoneKey = (phone) => digitsOnly(localPhone(phone))
 
@@ -95,12 +100,24 @@ function Notify({ pin, onPinError }) {
   const people = useMemo(() => {
     if (!orders) return []
     const byPhone = new Map()
+    // Earliest live order per phone: only phones first seen before the change get the message.
+    const firstOrder = new Map()
     for (const order of orders) {
+      if (order.payment_status === 'cancelled') continue
+      const at = new Date(order.created_at).getTime()
+      for (const ticket of order.tickets?.length ? order.tickets : [{ phone: order.buyer_phone }]) {
+        const key = phoneKey(ticket.phone || order.buyer_phone)
+        firstOrder.set(key, Math.min(firstOrder.get(key) ?? Infinity, at))
+      }
+    }
+    // Oldest order first, so each phone is named and badged after its first order.
+    const byAge = [...orders].sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+    for (const order of byAge) {
       if (order.payment_status === 'cancelled') continue
       const tickets = order.tickets?.length ? order.tickets : [{ attendee_name: order.buyer_name, phone: order.buyer_phone }]
       for (const ticket of tickets) {
         const key = phoneKey(ticket.phone || order.buyer_phone)
-        if (key.length < 9 || byPhone.has(key)) continue
+        if (key.length < 9 || byPhone.has(key) || firstOrder.get(key) > VENUE_LIVE_AT) continue
         byPhone.set(key, {
           key,
           name: ticket.attendee_name || order.buyer_name,
