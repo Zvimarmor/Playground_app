@@ -13,8 +13,7 @@ import {
 /*
  * /admin/links - personal links. The admin makes a link for someone by name
  * and phone, open for a set time, copies it and sends it by hand (no ready
- * message). They order as many tickets as they want, up to what is left
- * under the total limit, at 130 per ticket. Admin PIN only.
+ * message). One ticket for one person, at 140, while the total limit has room. Admin PIN only.
  */
 
 const HOURS = [1, 3, 6, 12, 24, 48]
@@ -155,7 +154,7 @@ function DirectLinks({ pin, onPinError }) {
             קישורים אישיים
           </h1>
           <p className="mt-1 text-sm font-bold leading-relaxed text-brand-black/70">
-            לינק לאדם מסוים לזמן קבוע: הוא בוחר כמה כרטיסים שהוא רוצה, ב-130 ₪ לכרטיס, ומשלם בפייבוקס. ההזמנה מחכה
+            לינק לאדם מסוים לזמן קבוע: כרטיס אחד בלבד לאדם אחד, ב-140 ₪, ומשלם בפייבוקס. ההזמנה מחכה
             לאישור תשלום בדף המנהלים כמו כל הזמנה. מעתיקים את הלינק ושולחים אותו בעצמכם.
           </p>
           {cap != null && sold != null && (

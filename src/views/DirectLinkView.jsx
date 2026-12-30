@@ -6,13 +6,13 @@ import { formatMoney, formatTime, timeLeftText, isValidEmail, isValidIsraeliId, 
 import { Button, Card, ErrorBanner, Field, FullPageSpinner, Sky, inputClass } from '../components/ui'
 import EventHeader, { VenueReminder } from '../components/EventHeader'
 import { EVENT } from '../lib/event'
-import { Confirmation, Emoji, Notice, StepButton, WhatsAppLink } from './CustomerView'
+import { Confirmation, Emoji, Notice, WhatsAppLink } from './CustomerView'
 import { ConsentNote, LegalLinks } from './LegalView'
 
 /**
  * /link/:token - a personal link an admin made in /admin/links and sent by
- * hand. The order form for as many tickets as they want (up to what is left
- * under the total limit), at the link's price per ticket, until it expires.
+ * hand. One ticket for one person, at the link's price, until it expires
+ * (and only while the total limit has room).
  * Paid to the singles PayBox link; approved in /admin like any site order.
  */
 export default function DirectLinkView() {
@@ -92,9 +92,8 @@ function ContactButton({ message }) {
 
 function LinkForm({ token, link, config }) {
   const navigate = useNavigate()
-  const max = link.tickets_left
   const price = Number(link.price)
-  const [tickets, setTickets] = useState(1)
+  const tickets = 1
   const [buyerName, setBuyerName] = useState(link.name)
   const [buyerIdNumber, setBuyerIdNumber] = useState('')
   const [buyerEmail, setBuyerEmail] = useState('')
@@ -118,7 +117,6 @@ function LinkForm({ token, link, config }) {
   const first = link.name.split(' ')[0]
   const extraGuests = tickets - 1
   const total = tickets * price
-  const setCount = (n) => setTickets(Math.max(1, Math.min(max, Number.isFinite(n) ? Math.round(n) : 1)))
   const setAt = (setter, index, value) =>
     setter((list) => {
       const next = [...list]
@@ -179,7 +177,7 @@ function LinkForm({ token, link, config }) {
             היי {first}! הלינק האישי שלך לכרטיסים
           </h1>
           <p className="text-base font-bold leading-relaxed">
-            בוחרים כמה כרטיסים, ממלאים פרטים ומשלמים בפייבוקס <Emoji>🎡</Emoji>
+            ממלאים פרטים ומשלמים בפייבוקס <Emoji>🎡</Emoji>
           </p>
           <p
             className={`inline-flex items-center gap-2 rounded-xl border-2 border-brand-black px-3 py-1 text-sm font-extrabold ${expired ? 'bg-brand-coral text-brand-white' : 'bg-brand-white'}`}
@@ -192,37 +190,13 @@ function LinkForm({ token, link, config }) {
         </section>
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          <Card className="space-y-3">
-            <label htmlFor="link-tickets" className="mb-1.5 block text-center text-lg font-black">
-              כמה כרטיסים?
-            </label>
-            <div className="flex items-center justify-center gap-4">
-              <StepButton label="כרטיס אחד פחות" disabled={tickets <= 1} onClick={() => setCount(tickets - 1)}>
-                −
-              </StepButton>
-              <div className="min-w-24 text-center">
-                <input
-                  id="link-tickets"
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={max}
-                  value={tickets}
-                  onChange={(event) => setCount(Number(event.target.value))}
-                  className="w-24 rounded-xl border-2 border-brand-black bg-brand-white text-center text-4xl font-black leading-none"
-                />
-                <span className="block text-sm font-bold text-brand-black/60">{tickets === 1 ? 'כרטיס' : 'כרטיסים'}</span>
-              </div>
-              <StepButton label="עוד כרטיס" disabled={tickets >= max} onClick={() => setCount(tickets + 1)}>
-                +
-              </StepButton>
-            </div>
-            <p className="text-center text-sm font-bold text-brand-black/70">{formatMoney(price)} לכרטיס</p>
-            {max <= 10 && (
-              <p className="text-center text-sm font-black">
-                {max === 1 ? 'נשאר רק כרטיס אחד אחרון!' : `נשארו רק ${max} כרטיסים אחרונים!`} <Emoji>🔥</Emoji>
-              </p>
-            )}
+          <Card className="space-y-1 text-center">
+            <p className="text-lg font-black">
+              כרטיס אישי אחד <Emoji>🎟️</Emoji>
+            </p>
+            <p className="text-sm font-bold text-brand-black/70">
+              הלינק הזה הוא לאדם אחד בלבד · {formatMoney(price)}
+            </p>
           </Card>
 
           <Card className="space-y-4">
