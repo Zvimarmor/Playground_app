@@ -241,7 +241,11 @@ function TicketSales() {
   const { config, tiers, sold, soldTotal, loading, error } = state
   // Tickets left before sales pause (events_config.sales_cap); null = no cap.
   // Any order is taken while one is left, so a group may overflow by up to 3.
-  const capLeft = config?.sales_cap == null ? null : Math.max(0, config.sales_cap - soldTotal)
+  const salesCapLeft = config?.sales_cap == null ? null : Math.max(0, config.sales_cap - soldTotal)
+  // The total limit (events_config.total_cap, 350): at 0 the page goes back to
+  // the sold-out page with the board, by itself. The database refuses anything past it.
+  const totalLeft = config?.total_cap == null ? null : Math.max(0, config.total_cap - soldTotal)
+  const capLeft = salesCapLeft == null ? totalLeft : totalLeft == null ? salesCapLeft : Math.min(salesCapLeft, totalLeft)
   const { tier } = useMemo(
     () => resolveActiveTier(tiers, sold, now),
     [tiers, sold, now]
@@ -337,6 +341,12 @@ function TicketSales() {
         </div>
 
         <PriceStairs tiers={tiers} activeTier={tier} now={now} />
+
+        {totalLeft != null && totalLeft <= 50 && (
+          <p className="rotate-[1deg] rounded-2xl border-[3px] border-brand-black bg-brand-yellow px-4 py-3 text-center text-lg font-black shadow-brutal-sm">
+            <Emoji>🔥</Emoji> {totalLeft === 1 ? 'נשאר כרטיס אחד אחרון!' : `נשארו רק ${totalLeft} כרטיסים אחרונים!`} <Emoji>🔥</Emoji>
+          </p>
+        )}
 
         <section className="space-y-3">
           <h2 className="text-lg font-black text-brand-cream">בחירת כרטיס</h2>
