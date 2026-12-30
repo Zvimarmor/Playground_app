@@ -547,8 +547,7 @@ function AllSold() {
             כל הכרטיסים נמכרו! <Emoji>🎉</Emoji>
           </h2>
           <p className="text-base font-bold leading-relaxed">
-            תודה לכל מי שקנה <Emoji>💛</Emoji> עכשיו נשאר רק להגיע! מחפשים טרמפ או שיש לכם מקום באוטו? כל הפרטים בלוח
-            הטרמפים <Emoji>🚗👇</Emoji>
+            תודה לכל מי שקנה <Emoji>💛</Emoji> צריכים טרמפ? <Emoji>🚗👇</Emoji>
           </p>
         </section>
 

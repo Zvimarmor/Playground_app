@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Car, Clock, Hand, MapPin, MessageCircle, RefreshCw, Trash2 } from 'lucide-react'
+import { Car, Hand, MessageCircle, RefreshCw, Trash2 } from 'lucide-react'
 import { createRide, fetchRideContact, fetchRidesBoard, removeRide } from '../lib/api'
 import { isValidPhone, whatsappUrl } from '../lib/format'
-import { Button, Card, ConfirmDialog, ErrorBanner, Field, Spinner, inputClass } from '../components/ui'
-import { EVENT } from '../lib/event'
+import { Button, ConfirmDialog, ErrorBanner, Field, Spinner, inputClass } from '../components/ui'
 
 const Emoji = ({ children }) => <span aria-hidden="true">{children}</span>
 
@@ -30,12 +29,6 @@ const writeSaved = (list) => {
 }
 
 /* -------------------------------- helpers -------------------------------- */
-
-const DIRECTIONS = {
-  to: { label: 'הלוך למסיבה', emoji: '🪩' },
-  back: { label: 'חזור הביתה', emoji: '🏠' },
-  both: { label: 'הלוך וחזור', emoji: '🔁' },
-}
 
 const seatsText = (n) => (n === 1 ? 'מקום אחד' : `${n} מקומות`)
 
@@ -117,8 +110,7 @@ export function RidesBoard() {
             לוח טרמפים <Emoji>🚗💨</Emoji>
           </h2>
           <p className="mt-2 text-sm font-bold leading-relaxed text-brand-black/75 sm:text-base">
-            בואו נגיע ביחד ל{EVENT.venue}! <Emoji>🎭</Emoji> יש לכם מקום פנוי באוטו? מחפשים איך להגיע, או איך לחזור הביתה
-            אחרי שנרקוד עד הבוקר? <Emoji>🌙</Emoji> מפרסמים כאן ומדברים בוואטסאפ <Emoji>💬</Emoji>
+            יש מקום באוטו? מחפשים טרמפ? כתבו מאיפה וכמה <Emoji>👇</Emoji>
           </p>
         </div>
 
@@ -147,7 +139,7 @@ export function RidesBoard() {
 
         {posted && !mode && (
           <p className="rounded-2xl border-2 border-brand-black bg-brand-lime p-3 text-center text-sm font-black" role="status">
-            המודעה עלתה ללוח! <Emoji>🎉</Emoji> מי שרואה אותה יכול לכתוב לכם בוואטסאפ. נסיעה טובה <Emoji>🚗✨</Emoji>
+            המודעה עלתה! <Emoji>🎉</Emoji>
           </p>
         )}
       </section>
@@ -192,8 +184,8 @@ export function RidesBoard() {
         ) : listings.length === 0 ? (
           <p className="rounded-2xl border-[3px] border-brand-black bg-brand-white/90 p-5 text-center text-sm font-bold shadow-brutal-sm">
             {tab === 'offer'
-              ? 'עוד אין טרמפים בלוח... יש לכם מקום באוטו? תהיו הראשונים! 🚗💛'
-              : 'אף אחד לא מחפש טרמפ כרגע. מחפשים בעצמכם? פרסמו, ומי שנוסע יראה אתכם 👀'}
+              ? 'עוד אין טרמפים 🚗'
+              : 'אף אחד לא מחפש כרגע 👀'}
           </p>
         ) : (
           <ul className="space-y-2.5">
@@ -204,7 +196,6 @@ export function RidesBoard() {
         )}
       </section>
 
-      <Tips />
     </div>
   )
 }
@@ -214,12 +205,11 @@ function RideCard({ ride, kind, token, onRemoved }) {
   const [error, setError] = useState(null)
   const [confirm, setConfirm] = useState(false)
   const [removing, setRemoving] = useState(false)
-  const direction = DIRECTIONS[ride.direction] ?? DIRECTIONS.to
 
   const message =
     kind === 'offer'
-      ? `היי ${ride.name}! ראיתי בלוח הטרמפים של הפלייגראונד שיש לך מקום באוטו (${ride.city}, ${direction.label}) 🚗 עדיין רלוונטי?`
-      : `היי ${ride.name}! ראיתי בלוח הטרמפים של הפלייגראונד שמחפשים טרמפ (${ride.city}, ${direction.label}) - יש לי מקום באוטו 🚗`
+      ? `היי ${ride.name}! ראיתי בלוח הטרמפים של הפלייגראונד שיש לך מקום באוטו מ${ride.city} 🚗 עדיין רלוונטי?`
+      : `היי ${ride.name}! ראיתי בלוח הטרמפים של הפלייגראונד שמחפשים טרמפ מ${ride.city} - יש לי מקום באוטו 🚗`
 
   const contact = async () => {
     // Open the tab now, while the tap still counts as a user action; point it at WhatsApp once the phone arrives.
@@ -259,29 +249,11 @@ function RideCard({ ride, kind, token, onRemoved }) {
         <p className="min-w-0 text-lg font-black leading-tight">
           {ride.name}{' '}
           <span className="font-extrabold text-brand-black/70">
-            · {kind === 'offer' ? `${seatsText(ride.seats)} פנויים` : `מחפשים ${seatsText(ride.seats)}`}
+            · <Emoji>📍</Emoji> {ride.city} · {kind === 'offer' ? `${seatsText(ride.seats)} פנויים` : seatsText(ride.seats)}
           </span>
         </p>
         <p className="shrink-0 text-xs font-bold text-brand-black/55">{agoText(ride.created_at)}</p>
       </div>
-
-      <div className="mt-2 flex flex-wrap gap-1.5 text-sm font-extrabold">
-        <span className="inline-flex items-center gap-1 rounded-full border-2 border-brand-black bg-brand-yellow px-2.5 py-0.5">
-          <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-          {ride.city}
-        </span>
-        <span className="inline-flex items-center gap-1 rounded-full border-2 border-brand-black bg-brand-pink px-2.5 py-0.5">
-          <Emoji>{direction.emoji}</Emoji> {direction.label}
-        </span>
-        {ride.ride_time && (
-          <span className="inline-flex items-center gap-1 rounded-full border-2 border-brand-black bg-brand-white px-2.5 py-0.5">
-            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-            {ride.ride_time}
-          </span>
-        )}
-      </div>
-
-      {ride.note && <p className="mt-2 break-words text-sm font-bold leading-relaxed text-brand-black/80">{ride.note}</p>}
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         {token ? (
@@ -319,28 +291,6 @@ function RideCard({ ride, kind, token, onRemoved }) {
   )
 }
 
-function Tips() {
-  return (
-    <Card className="space-y-3 bg-brand-yellow">
-      <h3 className="text-lg font-black">
-        כמה טיפים קטנים <Emoji>💡</Emoji>
-      </h3>
-      <ul className="space-y-1.5 text-sm font-bold leading-relaxed">
-        <li>
-          <Emoji>📍</Emoji> בוויז מחפשים &quot;{EVENT.venue}&quot;
-        </li>
-        <li>
-          <Emoji>🕛</Emoji> כל המודעות נשארות בלוח עד אחרי המסיבה (1.1 בצהריים), גם לטרמפים חזרה. מצאתם כבר? אפשר למחוק את המודעה
-        </li>
-      </ul>
-      <p className="border-t-2 border-brand-black/15 pt-3 text-xs font-bold leading-relaxed text-brand-black/75">
-        הטלפון שלכם לא מוצג בלוח - הוא נפתח רק למי שלוחץ &quot;דברו בוואטסאפ&quot;. התיאום הוא ישירות ביניכם, והצוות לא
-        אחראי על הנסיעות.
-      </p>
-    </Card>
-  )
-}
-
 /* --------------------------------- form ---------------------------------- */
 
 function RideForm({ kind, onClose, onPosted }) {
@@ -348,10 +298,7 @@ function RideForm({ kind, onClose, onPosted }) {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [city, setCity] = useState('')
-  const [direction, setDirection] = useState('both')
   const [seats, setSeats] = useState(offer ? 3 : 1)
-  const [rideTime, setRideTime] = useState('')
-  const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
 
@@ -368,10 +315,10 @@ function RideForm({ kind, onClose, onPosted }) {
         name: name.trim(),
         phone: phone.trim(),
         city: city.trim(),
-        direction,
+        direction: 'both',
         seats,
-        rideTime: rideTime.trim(),
-        note: note.trim(),
+        rideTime: '',
+        note: '',
       })
       onPosted(kind, { id, token })
     } catch (err) {
@@ -403,7 +350,7 @@ function RideForm({ kind, onClose, onPosted }) {
         <Field label="שם" hint="בלוח מופיע רק השם הפרטי">
           <input className={inputClass} autoComplete="name" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="טלפון לוואטסאפ" hint="לא מוצג בלוח - נפתח רק למי שלוחץ על 'דברו בוואטסאפ'">
+        <Field label="טלפון לוואטסאפ" hint="לא מוצג בלוח">
           <input
             className={inputClass}
             type="tel"
@@ -413,7 +360,7 @@ function RideForm({ kind, onClose, onPosted }) {
             onChange={(e) => setPhone(e.target.value)}
           />
         </Field>
-        <Field label={offer ? 'יוצאים מ...' : 'מאיפה?'} hint="עיר או שכונה">
+        <Field label={offer ? 'מאיפה יוצאים?' : 'מאיפה צריך?'}>
           <input
             className={inputClass}
             maxLength={40}
@@ -424,26 +371,7 @@ function RideForm({ kind, onClose, onPosted }) {
         </Field>
 
         <div>
-          <span className="mb-1.5 block text-sm font-extrabold">לאיזה כיוון?</span>
-          <div className="grid grid-cols-3 gap-2">
-            {Object.entries(DIRECTIONS).map(([key, option]) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={direction === key}
-                onClick={() => setDirection(key)}
-                className={`rounded-2xl border-[3px] border-brand-black px-2 py-2.5 text-sm font-black shadow-brutal-xs ${
-                  direction === key ? 'bg-brand-yellow' : 'bg-brand-white'
-                }`}
-              >
-                <Emoji>{option.emoji}</Emoji> {option.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div>
-          <span className="mb-1.5 block text-sm font-extrabold">{offer ? 'כמה מקומות פנויים?' : 'לכמה אנשים?'}</span>
+          <span className="mb-1.5 block text-sm font-extrabold">{offer ? 'כמה מקומות?' : 'לכמה אנשים?'}</span>
           <div className="flex items-center gap-3">
             <Stepper label="אחד פחות" disabled={seats <= 1} onClick={() => setSeats(seats - 1)}>
               −
@@ -456,25 +384,6 @@ function RideForm({ kind, onClose, onPosted }) {
             </Stepper>
           </div>
         </div>
-
-        <Field label="מתי? (לא חובה)">
-          <input
-            className={inputClass}
-            maxLength={30}
-            placeholder={offer ? 'למשל: יוצאים ב-21:30' : 'למשל: אחרי 21:00'}
-            value={rideTime}
-            onChange={(e) => setRideTime(e.target.value)}
-          />
-        </Field>
-        <Field label="משהו נוסף? (לא חובה)">
-          <textarea
-            className={`${inputClass} min-h-20 resize-y`}
-            maxLength={200}
-            placeholder={offer ? 'למשל: אוסף מהרכבת, יש מקום לתיק 🎒' : 'למשל: אנחנו שניים, נגיע לכל נקודת איסוף 🙌'}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </Field>
 
         <ErrorBanner error={error} />
         <Button type="submit" variant="success" busy={busy} className="w-full py-3.5 text-base">
