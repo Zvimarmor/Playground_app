@@ -16,7 +16,7 @@ import { BackButton, Button, Card, ErrorBanner, Field, FullPageSpinner, Sky, inp
 import EventHeader from '../components/EventHeader'
 import { EVENT } from '../lib/event'
 import { ConsentNote, LegalLinks } from './LegalView'
-import { MarketBoard } from './MarketView'
+import { RidesBoard } from './RidesView'
 
 /** 'before' | 'after' | 'closed' | 'open' */
 function salesState(config) {
@@ -547,12 +547,12 @@ function AllSold() {
             כל הכרטיסים נמכרו! <Emoji>🎉</Emoji>
           </h2>
           <p className="text-base font-bold leading-relaxed">
-            תודה לכל מי שקנה <Emoji>💛</Emoji> רשימת ההמתנה נסגרה. מישהו לא יכול להגיע? כאן בלוח אפשר למכור ולקנות כרטיסים{' '}
-            <Emoji>👇</Emoji>
+            תודה לכל מי שקנה <Emoji>💛</Emoji> עכשיו נשאר רק להגיע! מחפשים טרמפ או שיש לכם מקום באוטו? כל הפרטים בלוח
+            הטרמפים <Emoji>🚗👇</Emoji>
           </p>
         </section>
 
-        <MarketBoard />
+        <RidesBoard />
 
         <WhatsAppLink>להצטרפות לקבוצת הוואטסאפ של הפלייגראונד 💬</WhatsAppLink>
 

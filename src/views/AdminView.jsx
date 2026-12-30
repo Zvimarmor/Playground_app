@@ -22,6 +22,7 @@ import EventHeader from '../components/EventHeader'
 import SalesPace from '../components/SalesPace'
 import WaitlistPanel, { isLiveEntry } from '../components/WaitlistPanel'
 import MarketAdmin from '../components/MarketAdmin'
+import RidesAdmin from '../components/RidesAdmin'
 import {
   BackButton, Badge, Button, Card, ConfirmDialog, ErrorBanner, Field, FullPageSpinner, Sky, StatusPill, inputClass,
 } from '../components/ui'
@@ -416,6 +417,8 @@ function Dashboard({ pin, onLock, onPinError }) {
           onApprove={(id) => updateStatus(id, 'paid')}
           onCancel={setCancelTarget}
         />
+
+        <RidesAdmin pin={pin} version={data.orders} onPinError={onPinError} />
 
         <MarketAdmin pin={pin} version={data.orders} onPinError={onPinError} />
 

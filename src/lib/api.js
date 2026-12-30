@@ -556,3 +556,33 @@ export const fetchNotifySent = async (pin) => unwrap(await supabase.rpc('admin_n
 
 export const markNotified = async (pin, phoneDigits, sent) =>
   unwrap(await supabase.rpc('admin_mark_notified', { p_pin: pin, p_phone_digits: phoneDigits, p_sent: sent }))
+
+/* --------------------------------- rides --------------------------------- */
+
+/** The rides board: { offer: [...], seek: [...] }, first names only, no phones. */
+export const fetchRidesBoard = async () => unwrap(await supabase.rpc('rides_board'))
+
+/** One live post's phone (digits), for its WhatsApp button; null once it's gone. */
+export const fetchRideContact = async (id) => unwrap(await supabase.rpc('ride_contact', { p_id: id }))
+
+/** Returns { id, token }: the token lets this browser remove the post. */
+export const createRide = async ({ kind, name, phone, city, direction, seats, rideTime, note }) =>
+  unwrap(
+    await supabase.rpc('ride_create', {
+      p_kind: kind,
+      p_name: name,
+      p_phone: phone,
+      p_city: city,
+      p_direction: direction,
+      p_seats: seats,
+      p_ride_time: rideTime,
+      p_note: note,
+    })
+  )
+
+export const removeRide = async (token) => unwrap(await supabase.rpc('ride_remove', { p_token: token }))
+
+export const fetchAdminRides = async (pin) => unwrap(await supabase.rpc('admin_rides', { p_pin: pin }))
+
+export const removeRideAsAdmin = async (pin, id) =>
+  unwrap(await supabase.rpc('admin_remove_ride', { p_pin: pin, p_id: id }))
