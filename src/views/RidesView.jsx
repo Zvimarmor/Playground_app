@@ -327,9 +327,6 @@ function Tips() {
       </h3>
       <ul className="space-y-1.5 text-sm font-bold leading-relaxed">
         <li>
-          <Emoji>⛽</Emoji> נהוג להתחלק בדלק - סגרו את זה מראש בוואטסאפ
-        </li>
-        <li>
           <Emoji>📍</Emoji> בוויז מחפשים &quot;{EVENT.venue}&quot;
         </li>
         <li>
@@ -473,7 +470,7 @@ function RideForm({ kind, onClose, onPosted }) {
           <textarea
             className={`${inputClass} min-h-20 resize-y`}
             maxLength={200}
-            placeholder={offer ? 'למשל: אוסף מהרכבת, יש מקום לתיק 🎒' : 'למשל: נשמח להתחלק בדלק ⛽'}
+            placeholder={offer ? 'למשל: אוסף מהרכבת, יש מקום לתיק 🎒' : 'למשל: אנחנו שניים, נגיע לכל נקודת איסוף 🙌'}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
