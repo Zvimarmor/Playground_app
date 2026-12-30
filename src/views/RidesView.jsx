@@ -330,9 +330,6 @@ function Tips() {
           <Emoji>⛽</Emoji> נהוג להתחלק בדלק - סגרו את זה מראש בוואטסאפ
         </li>
         <li>
-          <Emoji>🚫🍾</Emoji> נהגים ונהגות - לא שותים. אנחנו רוצים את כולכם בשלום גם ב-2027!
-        </li>
-        <li>
           <Emoji>📍</Emoji> בוויז מחפשים &quot;{EVENT.venue}&quot;
         </li>
         <li>
