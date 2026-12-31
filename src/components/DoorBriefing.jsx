@@ -5,14 +5,28 @@ import { Button } from './ui'
 /** What the helpers say to people coming in. Kept short: it is read aloud at the door. */
 const INTRO = 'היי, ברוכים הבאים לפלייגראונד! כמה דברים קצרים לפני שנכנסים:'
 const POINTS = [
-  { icon: '💛', title: 'אפס סובלנות להטרדות מיניות ולאלימות מכל סוג.', text: 'מי שמטריד, בחוץ.' },
-  { icon: '👀', title: 'שומרים זה על זה.', text: 'משהו לא נראה לכם? ספרו לנו מיד.' },
-  { icon: '🙋', title: 'צריכים עזרה?', text: 'פונים לצוות או לכניסה.' },
+  { icon: '📍', title: 'המסיבה בקומה מינוס 2,', text: 'והשירותים בקומה מינוס 1.' },
+  {
+    icon: '🚭',
+    title: 'לא מעשנים בתוך המבנה.',
+    text: 'בקומה של המסיבה יש דלת לאזור בחוץ שאפשר לעשן בו.',
+  },
+  {
+    icon: '💛',
+    title: 'אפס סובלנות להטרדות מיניות ולאלימות מכל סוג.',
+    text: 'מי שמטריד, בחוץ. אמיר וצביה אחראים על המוגנות, ואפשר לפנות אליהם בכל רגע.',
+  },
+  {
+    icon: '🙋',
+    title: 'צריכים עזרה, או שמשהו לא נראה לכם?',
+    text: 'בכל רגע יש מנהל אירוע (עם וסט סגול) ומגיש עזרה ראשונה, שאחראים על הבטיחות והבריאות שלכם.',
+  },
   {
     icon: '📸',
-    title: 'יש צלם במסיבה.',
-    text: 'לא רוצים להופיע? אמרו לצלם או לנו. ואם אתם מצלמים אנשים, שואלים קודם.',
+    title: 'יש צלם באירוע.',
+    text: 'לא רוצים להצטלם? תגידו לו. ואם אתם מצלמים אנשים, שואלים קודם.',
   },
+  { icon: '🏠', title: 'בבקשה תשמרו על המקום.', text: 'נזק יוצא מהכיס שלנו.' },
   { icon: '🍺', title: 'שותים בכיף ובקצב שלכם,', text: 'עם מים באמצע. שתיתם? לא נוהגים.' },
 ]
 const OUTRO = 'תיהנו, ושנה טובה! 🎆'
@@ -76,7 +90,10 @@ export default function DoorBriefing({ className = '' }) {
 
             <aside className="mt-8 rounded-3xl border-[3px] border-brand-black bg-brand-yellow p-4 text-base">
               <p className="font-black">להלפרים בלבד (לא להקריא)</p>
-              <p className="mt-1 font-bold">משהו קרה? לא משאירים את האדם לבד, וקוראים לאחראי.</p>
+              <p className="mt-1 font-bold">
+                משהו קרה? לא משאירים את האדם לבד, וקוראים למנהל האירוע (וסט סגול).
+              </p>
+              <p className="mt-1 font-bold">הטרדה או פגיעה? קוראים לאמיר או לצביה.</p>
               <div className="mt-3 grid grid-cols-2 gap-2 text-center font-black">
                 <a href="tel:101" className="rounded-2xl border-2 border-brand-black bg-brand-white px-2 py-3">
                   מד״א 101
